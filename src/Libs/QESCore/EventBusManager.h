@@ -1,0 +1,203 @@
+#ifndef QES_EVENTBUSMANAGER_H
+#define QES_EVENTBUSMANAGER_H
+
+#include <chrono>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "QESCore_global.h"
+#include "AnyType.h"
+#include "Subscriber.h"
+namespace QES
+{
+class EventBus;
+class EventBase;
+
+/**
+ * @brief 按线程维度管理 EventBus 实例的线程安全容器。
+ *
+ * 每个线程拥有独立的 EventBus，key 为线程 id；管理器只负责
+ * 创建、查找、移除与统一销毁，不负责任何事件语义。
+ *
+ * @note 线程安全：所有 public 接口可被任意线程并发调用；
+ *       但 EventBus 对象本身只应在其属主线程内使用
+ *       （对象线程亲和性约束，跨线程投递请走投递队列）。
+ */
+class QESCORE_EXPORT EventBusManager
+{
+public:
+    /**
+     * @brief 获取管理器唯一实例。
+     * @return 管理器指针，进程生命周期内有效，永不为 NULL。
+     * @note 函数内静态对象，C++11 起初始化具备线程安全性。
+     */
+    static EventBusManager* getInstance();
+
+public:
+    /**
+     * @brief 获取当前线程的 EventBus，不存在则创建。
+     * @return 当前线程的 EventBus 指针，不为 NULL。
+     */
+    static EventBus* getCurrentEventBus();
+
+
+    /**
+     * @brief 指定"手动驱动"的线程
+     *
+     * 该线程的总线不自带驱动线程，必须由外部周期调用 processEvents()。
+     * Qt 主线程必须在创建总线之前调用本函数，否则界面订阅会跑到
+     * 总线的驱动线程里执行。
+     *
+     * @param threadId 手动驱动线程 id，传空 id 表示取消
+     */
+    static void setManualDriveThread(const std::thread::id& threadId);
+
+    /// 判断指定线程是否为手动驱动（默认都不是）
+    static bool isManualDriveThread(const std::thread::id& threadId);
+
+    /**
+     * @brief 获取指定线程的 EventBus，不存在则创建。
+     * @param threadId 目标线程 id。
+     * @return 该线程的 EventBus 指针，不为 NULL。
+     * @warning 若在 A 线程为 B 线程创建，会得到亲和性错误的后端对象，
+     *          因此该重载只应由 threadId 对应线程自身调用。
+     */
+    EventBus* getEventBus(const std::thread::id& threadId);
+
+    /**
+     * @brief 查找指定线程的 EventBus，不创建。
+     * @param threadId 目标线程 id。
+     * @return 存在则返回指针，否则返回 NULL。
+     */
+    EventBus* findEventBus(const std::thread::id& threadId) const;
+
+    /**
+     * @brief 判断指定线程是否已创建 EventBus。
+     * @param threadId 目标线程 id。
+     * @return 已创建返回 true。
+     */
+    bool hasEventBus(const std::thread::id& threadId) const;
+
+    /**
+     * @brief 移除并销毁指定线程的 EventBus。
+     * @param threadId 目标线程 id。
+     * @return 移除成功返回 true，不存在返回 false。
+     * @warning 应由该 EventBus 的属主线程调用，跨线程销毁后端对象
+     *          会触发 Qt 的线程亲和性告警甚至崩溃。
+     */
+    bool removeEventBus(const std::thread::id& threadId);
+
+    /**
+     * @brief 销毁全部 EventBus。
+     * @note 仅供进程退出、单元测试等场景在主线程调用；
+     *       调用前应确保所有工作线程已结束。
+     */
+    void clearAllEventBus();
+
+    /**
+     * @brief 当前已托管的 EventBus 数量。
+     */
+    std::size_t size() const;
+
+    /**
+     * @brief 获取全部已托管线程 id 的快照（升序）。
+     */
+    std::vector<std::thread::id> threadIds() const;
+
+    /**
+     * @brief 遍历全部 EventBus 的快照副本。
+     * @param function 回调，签名 void(EventBus*)。
+     * @note 快照在出锁后遍历，回调内可安全调用管理器的其它接口；
+     *       但回调内不应销毁正在遍历的 EventBus。
+     */
+    template<typename Function>
+    void forEachEventBus(Function function) const
+    {
+        std::vector<EventBus*> snapshot;
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            snapshot.reserve(_buses.size());
+            for (typename std::map<std::thread::id, std::unique_ptr<EventBus> >::const_iterator
+                     iter = _buses.begin(); iter != _buses.end(); ++iter) {
+                snapshot.push_back(iter->second.get());
+            }
+        }
+        for (typename std::vector<EventBus*>::iterator iter = snapshot.begin(); iter != snapshot.end(); ++iter) {
+            function(*iter);
+        }
+    }
+
+    /**
+     * @brief 收集"全部线程总线"上的订阅者快照
+     * @return 所有已登记订阅者的副本
+     * @note 发布侧靠它找到跨线程订阅者：只查当前线程的总线会漏掉其它线程的对象。
+     */
+    std::vector<Subscriber*> allSubscribers() const;
+
+    /**
+     * @brief 全局派发事件（发布入口）
+     *
+     * 与线程无关：静态处理器在调用线程执行一次；同线程订阅者就地调用；
+     * 其它线程的订阅者投递到其所属线程的总线队列。
+     *
+     * @param event  事件对象，共享所有权，跨线程任务会各自持有一份
+     * @param filter 只派发给返回 true 的订阅者，传空表示广播
+     * @return 同步执行部分的第一个非空返回值；跨线程结果不回传，需要时用 requestEvent()
+     */
+    AnyType dispatchEvent(std::shared_ptr<EventBase> event,
+                          const SubscriberFilter &filter = SubscriberFilter());
+
+    /**
+     * @brief 全局同步请求：派发并等待全部处理器执行完毕
+     *
+     * 同线程订阅者永远走就地调用分支，绝不会阻塞等待自己；
+     * 跨线程处理器要求目标线程正在驱动自己的队列，否则只能等到超时。
+     *
+     * @param timeout   跨线程等待超时，<=0 表示无限等待
+     * @param completed 可选输出：true 表示全部执行完毕，false 表示超时
+     * @return 第一个非空返回值（同线程结果优先）
+     */
+    AnyType requestEvent(std::shared_ptr<EventBase> event,
+                         std::chrono::milliseconds timeout,
+                         bool *completed = 0,
+                         const SubscriberFilter &filter = SubscriberFilter());
+
+private:
+    EventBusManager() {}
+    ~EventBusManager();
+
+    EventBusManager(const EventBusManager&) = delete;
+    EventBusManager& operator=(const EventBusManager&) = delete;
+
+private:
+    mutable std::mutex                                  _mutex;   ///< 保护 _buses 结构本身
+    std::map<std::thread::id, std::unique_ptr<EventBus> > _buses; ///< <线程id, 该线程总线>
+}; // class EventBusManager
+
+/**
+ * @brief 线程作用域守卫：构造时登记本线程总线，析构时移除。
+ *
+ * 用于线程入口处自动完成"创建 → 使用 → 注销"的配对，
+ * 避免线程退出后 _buses 里残留失效条目。
+ */
+class EventBusThreadScope
+{
+public:
+    EventBusThreadScope();
+    ~EventBusThreadScope();
+
+private:
+    EventBusThreadScope(const EventBusThreadScope&) = delete;
+    EventBusThreadScope& operator=(const EventBusThreadScope&) = delete;
+
+private:
+    std::thread::id _threadId; ///< 创建它的线程 id，析构时用于精确移除
+}; // class EventBusThreadScope
+
+} // namespace QES
+
+#endif // QES_EVENTBUSMANAGER_H

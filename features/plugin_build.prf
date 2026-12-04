@@ -1,0 +1,42 @@
+# -*- coding: utf-8 -*-
+# ======================================================
+# plugin_build.prf — 插件构建配置
+# 包含 common_base.prf，提供插件专有逻辑
+# ======================================================
+CONFIG(debug, debug|release) {
+    DEFINES += DEBUG
+    MODE = debug
+} else {
+    DEFINES += RELEASE
+    MODE = release
+}
+
+# ==================== 公共基类 ====================
+CONFIG += common_base
+# ==================== 插件：DLL + 依赖 QESCore ====================
+CONFIG += plugin dll
+
+# ==================== 插件输出目录（带 plugins 子目录） ====================
+# BIN_DEST / LIB_DEST 由 common_base.prf 默认提供（已带 plugins 子目录）
+# 此处仅重新声明确保覆盖干净
+BIN_DEST  = $${G_BIN_OS_DESTDIR}/$${MODE}/plugins
+LIB_DEST  = $${G_LIB_OS_DESTDIR}/$${MODE}/plugins
+
+SYMB_DEST = $$LIB_DEST/symbols/
+
+!exists($${LIB_DEST})  { mkpath($${LIB_DEST})  }
+!exists($${SYMB_DEST}) { mkpath($${SYMB_DEST}) }
+
+#message(BIN_DEST: $$BIN_DEST)
+#message(G_BIN_OS_DESTDIR: $$G_BIN_OS_DESTDIR)
+#message(MODE: $$MODE)
+
+
+#LIBS      = -L$$BIN_DEST -L$$LIB_DEST -L$$SYMB_DEST
+
+# ==================== 静态库分支（插件场景） ====================
+#equals(TEMPLATE, lib) {
+#    static {
+#        DESTDIR = $$LIB_DEST
+#    }
+#}

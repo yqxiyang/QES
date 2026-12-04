@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+# ======================================================
+# common_base.prf  — 所有 .prf 的公共基类
+# 由 comm_build.prf / plugin_build.prf 包含，不单独使用
+# ======================================================
+
+# ==================== 基础配置 ====================
+CONFIG += c++11 warn_on
+
+# ==================== 路径 ====================
+ROOT_DIR      = $$G_SOURCCE_ROOT
+CURR_DIR      = $$_PRO_FILE_PWD_
+REL_PATH      = $$relative_path($$_PRO_FILE_PWD_, $$ROOT_DIR/src)
+SRC_INC       = $$CURR_DIR/
+DEST_INC      = $${ROOT_DIR}include/$$REL_PATH
+
+# ==================== 平台检测 ====================
+win32 {
+    DEFINES += OS_WINDOWS
+    TRD_LIB = lib/win
+    TRD_BIN = bin/win
+
+} else:unix {
+    DEFINES += OS_LINUX
+    TRD_LIB  = lib/linux
+    TRD_BIN  = bin/linux
+}
+
+
+# ==================== 编译模式 ====================
+CONFIG(debug, debug|release) {
+    DEFINES += DEBUG
+    MODE = debug
+} else {
+    DEFINES += RELEASE
+    MODE = release
+}
+
+
+# ==================== 输出目录（统一） ====================
+# 子类可在包含本文件之前覆盖 BIN_DEST / LIB_DEST
+isEmpty(BIN_DEST)  {
+    BIN_DEST  = $$G_BIN_OS_DESTDIR/$${MODE}
+}
+isEmpty(LIB_DEST)  {
+    LIB_DEST  = $$G_LIB_OS_DESTDIR/$${MODE}
+}
+isEmpty(SYMB_DEST) {
+    SYMB_DEST = $$LIB_DEST/symbols
+}
+TRD_ROOT          = $$G_3RD_ROOT
+
+!exists($${LIB_DEST})  { mkpath($${LIB_DEST})  }
+!exists($${SYMB_DEST}) { mkpath($${SYMB_DEST}) }
+
+
+_BIN_DEST  = $$G_BIN_OS_DESTDIR/$${MODE}
+_LIB_DEST  = $$G_LIB_OS_DESTDIR/$${MODE}
+_SYMB_DEST = $$_LIB_DEST/symbols
+# ==================== 全局路径 ====================
+LIBS        += -L$$_BIN_DEST -L$$_LIB_DEST -L$$_SYMB_DEST
+
+INCLUDEPATH += $${G_INC_ROOT} $${G_INC_ROOT}/libs $${G_INC_ROOT}/plugins $${SRC_INC} $${G_INC_ROOT}/libs/QESCore
+
+
+# ==================== subdirs 模板直接返回 ====================
+equals(TEMPLATE, subdirs) {
+    message($$_PRO_FILE_PWD_)
+    return()
+}
+
+# ==================== MSVC 通用编译选项 ====================
+# 源码是 UTF-8（含中文注释），必须让 MSVC 按 UTF-8 解析。
+# 放在全局而不是 lib 分支里：app / 插件 / 库都要，否则在中文代码页(936)
+# 下会先报 C4819，再把注释里的字节误当成语法，出现莫名的 namespace 错误。
+msvc {
+    QMAKE_CFLAGS   += /utf-8 /MP
+    QMAKE_CXXFLAGS += /utf-8 /MP
+}
+
+# ==================== 应用程序依赖 QESCore ====================
+!equals(TARGET, QESCore): LIBS += -lQESCore
+
+
+# ==================== 动态库通用配置（子类覆盖 TEMPLATE 分支） ====================
+equals(TEMPLATE, lib) {
+    # ---------- MinGW DLL 导出库配置 ----------
+    win32-g++ {
+        DLLDESTDIR = $${BIN_DEST}
+        # MinGW DLL 的 .a 导入库由链接器 --out-implib 生成
+    }
+
+    # ---------- MSVC PDB / 编译选项 ----------
+    msvc {
+
+
+        DESTDIR = $${BIN_DEST}
+        QMAKE_LFLAGS        += /IMPLIB:$${LIB_DEST}/$${TARGET}.lib
+        QMAKE_CFLAGS_DEBUG  += /Fd$${SYMB_DEST}/
+        QMAKE_CXXFLAGS_DEBUG += /Fd$${SYMB_DEST}/
+        QMAKE_LFLAGS_DEBUG  += /DEBUG /PDB:$${SYMB_DEST}/$${TARGET}.pdb
+
+        CONFIG(release, debug|release) {
+            QMAKE_CXXFLAGS_RELEASE += -O2 -Zi
+            QMAKE_LFLAGS_RELEASE   += /DEBUG /OPT:REF /OPT:ICF
+            QMAKE_LFLAGS           += /PDB:$${SYMB_DEST}/$${TARGET}.pdb
+        }
+    }
+
+    unix {
+        DESTDIR = $${BIN_DEST}
+    }
+
+    # ---------- 头文件拷贝（win32 / unix 通用） ----------
+    win32 {
+        !isEmpty(INC_HEADERS) {
+            dst = $${DEST_INC}
+            for(inc, INC_HEADERS) {
+                src = $${SRC_INC}$${inc}
+                QMAKE_POST_LINK += $$quote(xcopy /Y /F /R \"$${src}\" \"$${dst}\\ \" $$escape_expand(\n\t))
+            }
+        }
+    } else {
+        !isEmpty(INC_HEADERS) {
+            QMAKE_POST_LINK += mkdir -p "$$DEST_INC" $$escape_expand(\n\t)
+            for(inc, INC_HEADERS) {
+                QMAKE_POST_LINK += $$quote(cp -f "$${SRC_INC}$${inc}" "$${DEST_INC}/" $$escape_expand(\n\t))
+            }
+        }
+    }
+
+    # ---------- 静态库分支（子类覆盖此行即可） ----------
+    # 放在子类中覆盖：
+    #   static { DESTDIR = $$LIB_DEST }
+
+    !isEmpty(INC_HEADERS): HEADERS *= $$INC_HEADERS
+}
+
+# ==================== 第三方库（通用） ====================
+for(inc, 3RD_INC) {
+    inc_path = $$TRD_ROOT/$$inc
+    exists($$inc_path/include) {
+        INCLUDEPATH += $$inc_path/include
+        exists($$inc_path/$$TRD_LIB):  LIBS += -L$$inc_path/$$TRD_LIB
+        exists($$inc_path/$$TRD_BIN):  LIBS += -L$$inc_path/$$TRD_BIN
+    }
+}
+
+# ── 构建信息输出 ──────────────────────────────────────
+message(========== QManager Build Config ==========)
+message(  Project : $$TARGET)
+message(  TARGET  : $$DESTDIR)
+message(  Template: $$TEMPLATE)
+message(  BuildMode: $$MODE)
+message(  LoadDLLs: $$LIBS)
+message(=============================================)

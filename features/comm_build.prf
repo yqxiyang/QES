@@ -1,0 +1,57 @@
+# -*- coding: utf-8 -*-
+# ======================================================
+# comm_build.prf — 应用程序构建配置
+# 包含 common_base.prf，提供应用专有逻辑
+# ======================================================
+CONFIG(debug, debug|release) {
+    DEFINES += DEBUG
+    MODE = debug
+} else {
+    DEFINES += RELEASE
+    MODE = release
+}
+
+# ==================== 公共基类 ====================
+#include($$PWD/common_base.prf)
+CONFIG += common_base
+
+
+
+# ==================== 应用输出目录（无 plugins 子目录） ====================
+BIN_DEST  = $$G_BIN_OS_DESTDIR/$$MODE
+LIB_DEST  = $$G_LIB_OS_DESTDIR/$$MODE
+SYMB_DEST = $$LIB_DEST/symbols
+
+!exists($${LIB_DEST})  { mkpath($${LIB_DEST})  }
+!exists($${SYMB_DEST}) { mkpath($${SYMB_DEST}) }
+
+# ==================== 静态库分支 ====================
+equals(TEMPLATE, lib) {
+    static {
+        DESTDIR = $$LIB_DEST
+    }
+}
+
+# ==================== 应用程序专有：版本号处理 ====================
+equals(TEMPLATE, app) {
+    DESTDIR = $$BIN_DEST
+
+    VERSION_MAJOR = 1
+    VERSION_MINOR = 0
+    VERSION_PATCH = 0
+    VERSION_BUILD = 0
+
+    exists($$_PRO_FILE_PWD_/version.pri) {
+        include($$_PRO_FILE_PWD_/version.pri)
+    }
+
+    DOT         = .
+    VERSION_STR = $$VERSION_MAJOR$$DOT$$VERSION_MINOR$$DOT$$VERSION_PATCH,$$VERSION_BUILD
+    message("加载版本号 $$_PRO_FILE_ " $$VERSION_STR)
+
+    DEFINES += \
+        APP_VERSION_MAJOR=$$VERSION_MAJOR \
+        APP_VERSION_MINOR=$$VERSION_MINOR \
+        APP_VERSION_PATCH=$$VERSION_PATCH \
+        APP_VERSION_STR=\\\"$$VERSION_STR\\\"
+}
