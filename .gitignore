@@ -58,13 +58,7 @@ deploy/
 source/generic/ImageProvider/lib
 .vs
 .idea
-source/generic/OpenDDSProxy/CPP/Debug
-source/generic/OpenDDSProxy/CPP/Release
-source/generic/OpenDDSProxy/JAVA/Message/Debug
-source/generic/OpenDDSProxy/JAVA/Message/Release
-source/generic/OpenDDSProxy/JAVA/Message/classes
-source/generic/OpenDDSProxy/QtOpenDDSProxyTest/debug
-source/generic/OpenDDSProxy/QtOpenDDSProxyTest/release
+
 *.pdb
 *.exp
 *.ilk
@@ -88,3 +82,6 @@ source/generic/ImageProvider/release/*
 source/generic/ImageProvider/lib/*
 
 .idea/
+
+*/.qmake.conf
+.qmake.conf

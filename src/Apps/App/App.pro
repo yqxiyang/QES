@@ -16,10 +16,10 @@ DEFINES += QT_DEPRECATED_WARNINGS
 
 SOURCES += \
     main.cpp \
-    MainWindow.cpp
+    mainwindow.cpp
 
 HEADERS += \
-    MainWindow.h \
+    mainwindow.h \
 
 
 FORMS += \

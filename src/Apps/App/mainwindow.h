@@ -15,10 +15,10 @@ class MainWindow : public QMainWindow,public QES::Module
 public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
-    ON(setText,MainWindow::setText)
+
 
     void setText(QString txt);
-
+    ON(setText,MainWindow::setText)
 private:
     Ui::MainWindow *ui;
 
