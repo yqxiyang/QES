@@ -1,0 +1,23 @@
+{
+    "remark": "id 不可变更 0为zr设备 1为zz设备",
+    "channels": [
+        {
+            "id": 0,
+            "port": "COM1",
+            "baudRate": 9600,
+            "dataBits": 8,
+            "parity": 0,
+            "stopBits": 1,
+            "flowControl": 0
+        },
+        {
+            "id": 1,
+            "port": "COM3",
+            "baudRate": 9600,
+            "dataBits": 8,
+            "parity": 0,
+            "stopBits": 1,
+            "flowControl": 0
+        }
+    ]
+}

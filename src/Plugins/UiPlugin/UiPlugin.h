@@ -3,7 +3,17 @@
 
 #include "QESCore/Plugin.h"
 
-class UiPlugin : public QES::PluginBase
+/**
+ * @brief 主界面插件
+ *
+ * 本工程同时承担两个角色：
+ *   1. 作为插件被宿主加载，负责创建并显示主界面（Shell）；
+ *   2. 作为"基础 UI 框架"，向后续界面插件导出 Shell / ActionManager /
+ *      DockManager / UiPluginBase。
+ *
+ * 宿主插件本身不往界面里挂业务，只负责把 Shell 立起来。
+ */
+class UiPlugin : public QES::Plugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID IPlugin_iid FILE "UiPlugin.json")
@@ -11,9 +21,6 @@ class UiPlugin : public QES::PluginBase
 public:
     explicit UiPlugin(QObject *parent = nullptr);
 
-
-
-    // PluginBase interface
 protected:
     void init() Q_DECL_OVERRIDE;
 };

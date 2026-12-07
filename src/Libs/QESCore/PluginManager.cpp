@@ -78,24 +78,28 @@ SharedPlgLoader PluginManager::loadPlugin(const QString &path)
     QString plgName = loader->pluginName();
     plgName = plgName.isEmpty() ? QFileInfo(path).baseName() : plgName;
 
+    //先加载依赖项插件
+    QStringList depends = loader->pluginDepends();
+
+    foreach (const QString & dep, depends) {
+        if(!m_loaders.contains(dep))
+        {
+
+            loadPlugin(m_pats.absoluteFilePath(dep));
+        }
+    }
 
     loader->load();
 
 
-    IPlugin* plugin =    loader->create();
+    IPlugin* plugin =  loader->create();
     if(plugin->isSupported())
     {
+        plugin->setPluginName(plgName);
+        plugin->setMetaJson(loader->metaData());
         qDebug() << "load success:" << path<<plugin<<loader->pluginName()<<loader->metaData();
         plugin->start();
         m_loaders.insert(plgName,loader);
-        if(plgName == "GenericPlugin")
-        {
-//            class Test;
-//            qDebug()<< loader->classLoader()->create<Test>("Test");
-
-        }
-
-
     }
     else
     {

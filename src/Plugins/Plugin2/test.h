@@ -11,16 +11,20 @@ class Test :public QObject ,public QES::Module
     Q_OBJECT
 public:
     Test();
-
+    ON(dataReceived ,dataReceived)
     //    PB(add,int,int)
-
+    ON(setText,setText)
     int add(int a, int b);
     void setText(const QString&txt);
-
-    // 订阅声明内嵌在类里：其他插件可通过 Test::QesSubscribe_add::args 看到参数表
+    void dataReceived(int c, const QByteArray& d);
+    // 订阅声明内嵌在类里，位置随意（可写在函数声明之前）；
+    // 事件名由 Test::QesSubscribe_add::event() 提供，
+    // 参数签名请在运行时用 FuncRegistry::findByName("add") 查 RouteKey
     ON(add, add)
-    ON(setText,setText)
+
 };
+
+namespace Plugin2 {
 
 
 class TEST2 :public QObject ,public QES::Module
@@ -31,11 +35,12 @@ public:
 
     int add(int a,int b);
 
+    PB(sendData,int ,const QByteArray)
 
     ON(add, add)
 
     TEST2();
     ~TEST2(){ qDebug()<<Q_FUNC_INFO;}
 };
-
+}
 #endif // TEST_H

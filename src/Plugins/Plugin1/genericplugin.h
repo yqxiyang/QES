@@ -4,7 +4,8 @@
 #include <QGenericPlugin>
 #include <QESCore/Plugin.h>
 #include <QESCore/ClassRegistry.h>
-class GenericPlugin : public QES::PluginBase
+#include <QESCore/MethodRegistry.h>
+class GenericPlugin : public QES::Plugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID IPlugin_iid FILE "Plugin1.json")
@@ -36,4 +37,24 @@ public:
 REG(Test)
 
 
+namespace Plugin1 {
+
+class TEST2 :public QObject ,public QES::Module
+{
+    Q_OBJECT
+
+
+public:
+
+    ON(add, add)
+
+    int add(int a,int b);
+
+
+
+
+    TEST2();
+    ~TEST2();
+};
+}
 #endif // GENERICPLUG;IN_H

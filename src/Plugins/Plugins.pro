@@ -5,8 +5,10 @@ system('echo CONFIG += plugin_build  >> $$PWD/.qmake.conf')
 
 
 SUBDIRS += \
+    MultiplexSerialPort \
     Plugin1 \
     Plugin2 \
+    UiDemo \
     UiPlugin
 
 

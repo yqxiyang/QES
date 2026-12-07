@@ -29,7 +29,14 @@ public:
         */
     virtual bool closed() =0;
 
-    // ★ 宿主通过这两个虚函数拿到类信息
+
+    virtual void setMetaJson(const QJsonObject &json) = 0;
+
+
+    virtual void setPluginName(const QString &name) = 0;
+
+
+    //  宿主通过这两个虚函数拿到类信息
     virtual const std::vector<fwdetail::Entry>& classInfo() = 0;
 
 
@@ -47,23 +54,39 @@ public:
 
 
 
-class QESCORE_EXPORT PluginBase :public QObject, public IPlugin {
+class QESCORE_EXPORT Plugin :public QObject, public IPlugin {
     Q_OBJECT
 
 public:
-    PluginBase(QObject * parent = nullptr);
-    virtual ~PluginBase();
+    Plugin(QObject * parent = nullptr);
+    virtual ~Plugin();
+
+
+    QString plginName();
+
+    QJsonObject metaJson();
+
+
     const std::vector<fwdetail::Entry> &classInfo() override;
     bool isSupported()  override ;
     bool closed()  override ;
     void start()  final override ;
 
+
+// IPlugin interface
 protected:
     virtual void init() = 0  ;
 
 private:
 
+    void setMetaJson(const QJsonObject &json) Q_DECL_FINAL Q_DECL_OVERRIDE;
+    void setPluginName(const QString &name) Q_DECL_FINAL Q_DECL_OVERRIDE;
+
     fwdetail::ClassRegistry* m_registry;
+    QString m_plginName ;
+    QJsonObject m_metaJson;
+
+
 };
 
 
@@ -75,5 +98,5 @@ private:
 
 
 
-Q_DECLARE_INTERFACE(QES::PluginBase, IPlugin_iid)
+Q_DECLARE_INTERFACE(QES::Plugin, IPlugin_iid)
 #endif // PLUGIN_H

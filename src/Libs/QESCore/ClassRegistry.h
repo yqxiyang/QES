@@ -92,18 +92,18 @@ namespace fwdetail {
     };
 
     // 注册描述符到当前加载上下文
-    void registerDescriptor(
+    QESCORE_EXPORT void registerDescriptor(
         TypeDescriptor* descriptor);
 
     // 获取当前加载上下文
-    ClassRegistry* currentRegistry();
+    QESCORE_EXPORT ClassRegistry*  currentRegistry();
 
     // 设置当前加载上下文，返回旧值
-    ClassRegistry* exchangeCurrentRegistry(
+    QESCORE_EXPORT ClassRegistry* exchangeCurrentRegistry(
         ClassRegistry* registry);
 
     // RAII 加载上下文
-    class  RegistryScope
+    class  QESCORE_EXPORT  RegistryScope
     {
     public:
 

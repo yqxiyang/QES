@@ -2,7 +2,7 @@
 #include <test.h>
 #include <QThread>
 GenericPlugin2::GenericPlugin2(QObject *parent)
-    : QES::PluginBase(parent)
+    : QES::Plugin(parent)
 {
 
 }
@@ -15,11 +15,12 @@ void GenericPlugin2::init()
     std::thread([this]{
 
         qDebug()<<Q_FUNC_INFO<<QThread::currentThreadId();
-            m_test.reset(new Test);
+
+            m_test2.reset(new Plugin2::TEST2);
     }).detach();
 
 
-    m_test2.reset(new TEST2);
+   m_test.reset(new Test);
 }
 
 bool GenericPlugin2::isSupported()

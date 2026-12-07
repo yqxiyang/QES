@@ -2,6 +2,7 @@
 #include <QDebug>
 #include <Plugin.h>
 #include "PluginException.h"
+#include <QJsonArray>
 #define CHECK_PLUGIN_IS_LOAD  if(!d->isLoad) QESPLG_THROW (pluginName(),QStringLiteral("该插件还未被加载"),PluginException::PluginNoLoad);
 namespace QES{
 
@@ -15,6 +16,7 @@ struct  PluginLoaderPrivate
     QMap<QString,IPlugin*> m_plgs;
     QES::fwdetail::ClassRegistry* registry;
     ShaderClassLoader m_classLoder;
+    QStringList depends;
     bool isLoad=false;
 };
 
@@ -40,6 +42,13 @@ PluginLoader::PluginLoader(const QString &plgPath)
     QJsonObject metaJson = loader.metaData();
     d->m_plgMetaData = metaJson["MetaData"].toObject();
     d->m_plgName     = metaJson["className"].toString();
+    QJsonArray  array  = d->m_plgMetaData["depends"].toArray();
+    //    QVariantList vList = array.toVariantList();
+
+    for (int i = 0; i < array.size(); ++i) {
+        d->depends.append(array.at(i).toString());
+    }
+
     d->registry = new QES::fwdetail::ClassRegistry();
     d->m_pluginLoader.setFileName(plgPath);
 }
@@ -57,6 +66,11 @@ QJsonObject PluginLoader::metaData() const
 QString PluginLoader::pluginName() const
 {
     return d->m_plgName;
+}
+
+QStringList PluginLoader::pluginDepends()
+{
+    return d->depends;
 }
 
 ShaderClassLoader PluginLoader::classLoader()

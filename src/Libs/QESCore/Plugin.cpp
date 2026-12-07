@@ -1,27 +1,47 @@
 #include "Plugin.h"
 
-QES::PluginBase::PluginBase(QObject *parent): QObject(parent), m_registry(fwdetail::currentRegistry())
+QES::Plugin::Plugin(QObject *parent): QObject(parent), m_registry(fwdetail::currentRegistry())
 {
 
 }
 
-QES::PluginBase::~PluginBase()
+QES::Plugin::~Plugin()
 {
     delete m_registry;
 }
 
-const std::vector<QES::fwdetail::Entry> &QES::PluginBase::classInfo() {
+QString QES::Plugin::plginName()
+{
+    return m_plginName;
+}
+
+QJsonObject QES::Plugin::metaJson()
+{
+    return m_metaJson;
+}
+
+const std::vector<QES::fwdetail::Entry> &QES::Plugin::classInfo() {
     return m_registry->entries();
 }
 
 
-bool QES::PluginBase::isSupported() { return true; }
+bool QES::Plugin::isSupported() { return true; }
 
-bool QES::PluginBase::closed() { return true; }
+bool QES::Plugin::closed() { return true; }
 
-void QES::PluginBase::start()
+void QES::Plugin::start()
 {
 
     init();
+}
+
+void QES::Plugin::setMetaJson(const QJsonObject &json)
+{
+    m_metaJson = json;
+}
+
+void QES::Plugin::setPluginName(const QString &name)
+{
+    m_plginName = name;
 }
 

@@ -21,7 +21,10 @@ public:
      * @brief pluginName 返回插件名称
      * @return
      */
-    QString pluginName () const;
+    QString pluginName() const;
+
+
+    QStringList pluginDepends();
 
     ShaderClassLoader classLoader();
 
