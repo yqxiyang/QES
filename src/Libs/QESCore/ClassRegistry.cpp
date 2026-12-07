@@ -7,6 +7,12 @@
 namespace QES {
 namespace fwdetail {
 
+
+
+
+
+
+
     namespace {
 
         // 注意：这个 TLS 必须只存在于 QESCore.dll 中。
@@ -24,6 +30,16 @@ namespace fwdetail {
     ClassRegistry::ClassRegistry()
         : m_head(nullptr)
         , m_finalized(false)
+    {
+    }
+
+    Entry::Entry()
+        : create(nullptr)
+        , line(0)
+        , size(0)
+        , isModule(false)
+        , isPolymorphic(false)
+        , isAbstract(false)
     {
     }
 
@@ -56,6 +72,17 @@ namespace fwdetail {
             Entry entry;
             entry.name = p->name;
             entry.create = p->create;
+
+            if (p->info) {
+                entry.key           = p->info->key;
+                entry.file          = p->info->file;
+                entry.line          = p->info->line;
+                entry.size          = p->info->size;
+                entry.isModule      = p->info->isModule;
+                entry.isPolymorphic = p->info->isPolymorphic;
+                entry.isAbstract    = p->info->isAbstract;
+            }
+
             m_entries.push_back(entry);
         }
         m_finalized = true;
@@ -78,6 +105,15 @@ namespace fwdetail {
 
     void registerDescriptor(TypeDescriptor* descriptor)
     {
+        if (!descriptor) {
+            return;
+        }
+
+        // 反射登记与插件加载上下文无关：即使当前没有 RegistryScope 也能被查到
+        if (descriptor->info) {
+            Reflection::instance()->add(*descriptor->info);
+        }
+
         ClassRegistry* registry = g_currentRegistry;
 
         if (!registry)
@@ -88,8 +124,8 @@ namespace fwdetail {
 
         registry->add(descriptor);
         QES_LOGD("registerDescriptor registry=%s thread=%llu ptr=%p",
-                 registry->name().c_str(), currentThreadToken(),
-                 static_cast<void*>(registry));
+            registry->name().c_str(), currentThreadToken(),
+            static_cast<void*>(registry));
     }
 
     ClassRegistry* currentRegistry()
@@ -100,7 +136,7 @@ namespace fwdetail {
     ClassRegistry* exchangeCurrentRegistry(ClassRegistry* registry)
     {
         QES_LOGD("exchangeCurrentRegistry new=%p old=%p",
-                 static_cast<void*>(registry), static_cast<void*>(g_currentRegistry));
+            static_cast<void*>(registry), static_cast<void*>(g_currentRegistry));
 
         ClassRegistry* previous = g_currentRegistry;
         g_currentRegistry = registry;
@@ -111,7 +147,7 @@ namespace fwdetail {
         : m_previous(exchangeCurrentRegistry(registry))
     {
         QES_LOGD("RegistryScope enter registry=%p thread=%llu",
-                 static_cast<void*>(registry), currentThreadToken());
+            static_cast<void*>(registry), currentThreadToken());
     }
 
     RegistryScope::~RegistryScope()

@@ -3,6 +3,8 @@
 
 
 #include "QESCore_global.h"
+#include "Reflection.h"
+#include "TypeInfo.h"
 #include <mutex>
 #include <string>
 #include <vector>
@@ -24,13 +26,16 @@ namespace fwdetail {
         const char* name;
         CreateFunc create;
         TypeDescriptor* next;
+        const TypeInfo* info; ///< 该类型的静态特征与来源位置（由 REG 宏生成）
 
         TypeDescriptor(
         const char* n,
-        CreateFunc f)
+        CreateFunc f,
+        const TypeInfo* i = nullptr)
         : name(n)
         , create(f)
         , next(nullptr)
+        , info(i)
         {
         }
     };
@@ -40,6 +45,17 @@ namespace fwdetail {
     {
         std::string name;
         CreateFunc create;
+
+        // 反射信息（finalize 时从 TypeInfo 拷入，仍是纯值，跨 DLL 安全）
+        std::string key;          ///< typeid(T).name()
+        std::string file;
+        int         line;
+        std::size_t size;
+        bool        isModule;
+        bool        isPolymorphic;
+        bool        isAbstract;
+
+        Entry();
     };
 
     // 每个插件独立拥有一份 ClassRegistry
@@ -76,18 +92,18 @@ namespace fwdetail {
     };
 
     // 注册描述符到当前加载上下文
-    QESCORE_EXPORT void registerDescriptor(
+    void registerDescriptor(
         TypeDescriptor* descriptor);
 
     // 获取当前加载上下文
-    QESCORE_EXPORT ClassRegistry* currentRegistry();
+    ClassRegistry* currentRegistry();
 
     // 设置当前加载上下文，返回旧值
-    QESCORE_EXPORT ClassRegistry* exchangeCurrentRegistry(
+    ClassRegistry* exchangeCurrentRegistry(
         ClassRegistry* registry);
 
     // RAII 加载上下文
-    class QESCORE_EXPORT RegistryScope
+    class  RegistryScope
     {
     public:
 
@@ -99,6 +115,8 @@ namespace fwdetail {
 
         ClassRegistry* m_previous;
     };
+
+
 
 } // namespace fwdetail
 } // namespace QES
@@ -117,10 +135,17 @@ namespace fwdetail {
             return new TYPE();                             \
         }                                                  \
                                                            \
+        /* 类型特征：REG 时自动生成，实现方不需要额外操作 */ \
+        static QES::fwdetail::TypeInfo                     \
+            QES_REG_CONCAT(_qes_typeinfo_, N) =            \
+                QES::fwdetail::makeTypeInfo<TYPE>(         \
+                    #TYPE, __FILE__, __LINE__);            \
+                                                           \
         static QES::fwdetail::TypeDescriptor              \
             QES_REG_CONCAT(_qes_descriptor_, N)(           \
                 #TYPE,                                     \
-                &QES_REG_CONCAT(_qes_create_, N));         \
+                &QES_REG_CONCAT(_qes_create_, N),          \
+                &QES_REG_CONCAT(_qes_typeinfo_, N));       \
                                                            \
         struct QES_REG_CONCAT(_qes_registrar_, N)          \
         {                                                  \

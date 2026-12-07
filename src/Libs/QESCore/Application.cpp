@@ -7,9 +7,8 @@
 #include <Plugin.h>
 #include "PluginManager.h"
 #include <QFile>
-#include "EventBusManager.h"
 #include "EventBus.h"
-#include <private/QtEventBus.h>
+#include "BusEvent.h"
 using namespace QES ;
 std::thread::id m_mainThreadId;
 Application::Application(int argc, char **argv):QApplication(argc,argv)
@@ -48,6 +47,9 @@ void Application::initApplication(int argc, char **argv)
     m_plgMager->setPats(pDir);
     loadPlugins();
 
+    // 插件都加载完之后（各 DLL 的静态登记已完成）打印事件清单，
+    // 并对"同名事件发布签名 != 订阅签名"的情况告警
+    BusEventRegistry::instance()->logSummary();
 }
 
 void Application::loadPlugins()

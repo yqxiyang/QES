@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <typeinfo>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -53,6 +54,12 @@ struct HandlerBase
     virtual bool isMember() = 0;
 
     virtual std::string name() = 0;
+
+    /**
+     * @brief 所属类的 typeid 名（阶段 3：反射按类归档处理器）
+     * @return 自由函数 / 静态函数返回空串
+     */
+    virtual const char* classKey() const = 0;
 
     /**
      * @brief 该处理器能否作用于指定订阅者
@@ -230,7 +237,28 @@ struct MethodHelper
     std::string name() override final{return m_name;}
 
     bool isMember() override final{return FunctionTraits<Method>::isMember;}
+
+    /**
+     * @brief 所属类的 typeid 名，供反射按类归档处理器
+     * @return 成员函数返回所属类名；自由函数 / 静态函数返回空串
+     */
+    const char* classKey() const override final
+    {
+        return classKeyImpl(
+            std::integral_constant<bool, FunctionTraits<Method>::isMember>());
+    }
+
 private:
+    const char* classKeyImpl(std::true_type) const
+    {
+        return typeid(typename FunctionTraits<Method>::ClassType).name();
+    }
+
+    const char* classKeyImpl(std::false_type) const
+    {
+        return "";
+    }
+
     std::string m_name;
 };
 

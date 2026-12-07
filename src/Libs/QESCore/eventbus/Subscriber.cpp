@@ -1,6 +1,5 @@
 #include "Subscriber.h"
 #include "EventBus.h"
-#include "EventBusManager.h"
 #include "Log.h"
 
 using namespace QES;

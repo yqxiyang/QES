@@ -1,5 +1,4 @@
 #include "Publisher.h"
-#include "EventBusManager.h"
 #include "EventBus.h"
 using namespace QES;
 Publisher::Publisher()

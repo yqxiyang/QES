@@ -6,6 +6,8 @@
 #include "FunctionTraits.h"
 #include "MethodHelper.h"
 #include "RouteKey.h"
+#include "BusEvent.h"
+#include "Reflection.h"
 #include "ClassRegistry.h"
 #include <string>
 #include <map>
@@ -34,7 +36,24 @@ struct QESCORE_EXPORT FuncRegistry
     // 按事件名取全部处理器：同名的不同参数签名会一起返回，用于日志与自检
     std::vector<HandlerBase*> findByName(const std::string& name) const;
 
+    /**
+     * @brief 属于某个类的处理器描述："事件名(签名)"
+     * @param classKey typeid(T).name()，即 HandlerBase::classKey()
+     * @note 阶段 3：供 Reflection::handlersOf() 做"类型 + 处理器"的 join
+     */
+    std::vector<std::string> handlersOf(const std::string& classKey) const;
+
     bool contains(const RouteKey& key) const;
+
+    /**
+     * @brief 按事件名 + 处理器指针退订
+     * @return 找到并摘除返回 true；同时释放该包装器
+     * @note 事件名相同但签名不同的处理器不会被误删，按指针精确匹配
+     */
+    bool remove(const std::string& name, HandlerBase* pWrapper);
+
+    /// 按事件名退订全部处理器（同名不同参一起删），返回删除数量
+    std::size_t removeAll(const std::string& name);
 
     std::size_t size() const;
 
@@ -57,8 +76,13 @@ private:
 class MethodRegistry
 {
 public:
+    /**
+     * @brief 注册处理器
+     * @return 新创建的包装器指针（可作为退订句柄），失败返回 NULL
+     * @note ON 宏忽略返回值；运行时订阅用 subscribe() 拿句柄
+     */
     template<typename Method>
-    void reg(const std::string& name, Method method)
+    HandlerBase* reg(const std::string& name, Method method)
     {
         typedef FunctionTraits<Method> Traits;
         typedef typename Traits::ArgsTuple ArgsTuple;
@@ -70,6 +94,16 @@ public:
 
         // 键里带上参数签名：同名不同参的事件互不干扰
         FuncRegistry::instance()->add(RouteKey::make<ArgsTuple>(name), reg);
+        return reg;
+    }
+
+    /**
+     * @brief 按事件名 + 包装器指针退订
+     * @return 退订成功返回 true
+     */
+    bool unreg(const std::string& name, HandlerBase* handler)
+    {
+        return FuncRegistry::instance()->remove(name, handler);
     }
 
 private:
@@ -104,6 +138,33 @@ private:
 };
 
 
+/**
+ * @brief 运行时订阅（不依赖 ON 宏）
+ *
+ * @param eventName 事件名
+ * @param method    成员函数指针（如 &MyClass::onData）或自由函数指针；
+ *                  捕获列表为空的 lambda 请写成 +[](int v){...} 转成函数指针
+ * @return 退订句柄（HandlerBase*），配合 unsubscribe() 使用
+ * @note 成员函数处理器会对"所有可 dynamic_cast 到其所属类"的订阅者生效，
+ *       与 ON 注册的语义一致；需要按实例定向请用 Publisher::postTo()。
+ */
+template <typename Method>
+inline HandlerBase* subscribe(const std::string& eventName, Method method)
+{
+    MethodRegistry registry;
+    return registry.reg(eventName, method);
+}
+
+/**
+ * @brief 运行时退订（对应 subscribe()），同时释放包装器
+ * @return 退订成功返回 true
+ */
+inline bool unsubscribe(const std::string& eventName, HandlerBase* handler)
+{
+    MethodRegistry registry;
+    return registry.unreg(eventName, handler);
+}
+
 }
 template<typename T>
 struct Singleton
@@ -135,31 +196,47 @@ T* Singleton<T>::getInstance()
 //   };
 //
 // 宏生成三样东西：
-//   1. QesSubscribe_<事件名>：内省类型，含 event() 与 args（参数 tuple），
-//      其他插件靠它就能看到"这个类订阅了什么事件、参数是什么"；
-//   2. _qes_on_register_<N>()：真正把处理器写入 FuncRegistry；
-//   3. _qes_on_token_<N>：成员令牌，首个实例构造时触发注册，
-//      函数内静态保证整个进程只注册一次。
+//   1. QesSubscribe_<事件名>：内省类型，含 event()（事件名）；
+//   2. _qes_on_register_<N>：注册器，其 ctor 里把处理器写入 FuncRegistry；
+//   3. 同一次注册里还把"某类的订阅事件"登记进 BusEventRegistry，
+//      形成可查询的订阅侧事件清单（类名 / 事件名 / 参数签名 / 文件:行）。
+//      引用 Singleton<_qes_on_register_<N>>::_instance 让它在静态初始化期
+//      实例化一次，从而"整个进程只注册一次、且先于 main 执行"。
+//
+// 关于位置（参考 Fusion 框架 Q_SUBEVENT 的延迟求值）：
+//   - `&method` 与 `decltype(&method)` 都写在**构造函数体**里。
+//     函数体属于"完整类上下文"(complete-class context)，可以看到后面才
+//     声明的成员函数，因此 ON 可以写在类体任意位置，包括所有成员函数
+//     声明之前。
+//   - 代价：`QesSubscribe_<事件名>::args` 这个编译期参数表不再存在。
+//     需要参数签名时用运行时的 FuncRegistry：
+//     `FuncRegistry::instance()->findByName("dataChanged")` 返回的处理器
+//     所在 RouteKey 已带签名（typeid(tuple<decay 后参数...>).name()）。
 //
 // 说明：
-//   - 注册时机是该类的第一个实例构造时；纯静态处理器同样需要先有实例存在。
+//   - 注册时机是该类的静态初始化，纯静态处理器同样会被注册。
 //   - 成员函数指针不要带 &，宏内部已经取址。
-//   - ON 必须写在被订阅的成员函数声明之后：宏里用 decltype(&method)
-//     生成内省类型，此时成员必须已经声明，否则编译报 "语法错误"。
 // =====================================================
 #define QES_ON_IMPL(eventName, method, N)                                  \
     struct QES_METHOD_CONCAT(QesSubscribe_, eventName)                      \
     {                                                                       \
-        using method_type = decltype(&method);                              \
-        using traits      = QES::FunctionTraits<method_type>;               \
-        using args        = typename traits::ArgsTuple;                     \
-        static const char* event() { return #eventName; }                   \
+        static const char* event() { return #eventName; }                    \
     };                                                                      \
     struct  QES_METHOD_CONCAT(_qes_on_register_, N)                         \
     {                                                                       \
         QES_METHOD_CONCAT(_qes_on_register_, N) ()                          \
             {                                                               \
             (QES::MethodRegistry().reg(#eventName, &method), true);         \
+            QES::BusEventRegistry::instance()->add(                         \
+                QES::makeBusEvent(&method, #eventName,                      \
+                                  QES::BusEventSubscribe, __FILE__, __LINE__)); \
+            /* 阶段 2：ON 里已经带着类名文本，顺带把所属类补进反射表，     \
+               实现方不写 REG 也能被 Reflection 查到 */                     \
+            QES::fwdetail::Reflection::instance()->add(                    \
+                QES::fwdetail::makeTypeInfoFromMethodText<                 \
+                    typename QES::FunctionTraits<                          \
+                        decltype(&method)>::ClassType>(                    \
+                            #method, __FILE__, __LINE__));                 \
             Singleton<QES_METHOD_CONCAT(_qes_on_register_, N)>::_instance;  \
             }                                                               \
      };                                                                       \
@@ -181,12 +258,16 @@ T* Singleton<T>::getInstance()
 //       PB(dataChanged, int, int);
 //   };
 //
-// 宏生成三样东西：
+// 宏生成四样东西：
 //   1. QesPublish_<事件名>：内省类型，含 event() 与 args（参数 tuple）；
 //   2. post_<事件名>(...)：投递事件；
-//   3. invoke_<事件名>(...)：投递并取返回值。
+//   3. invoke_<事件名>(...)：投递并取返回值；
+//   4. _qes_pub_register_<N>：静态初始化期把"某类发布了某事件"登记进
+//      BusEventRegistry，与 ON 登记一起构成完整的事件清单，供签名自检。
 // =====================================================
-#define PB(eventName, ...)                                                   \
+#define PB(eventName, ...) QES_PB_IMPL(eventName, __COUNTER__, __VA_ARGS__)
+
+#define QES_PB_IMPL(eventName, N, ...)                                       \
     struct QES_METHOD_CONCAT(QesPublish_, eventName)                         \
     {                                                                        \
         using args = std::tuple<__VA_ARGS__>;                                \
@@ -204,6 +285,22 @@ T* Singleton<T>::getInstance()
     {                                                                        \
         return invokeEvent(#eventName,                                       \
                            QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));   \
-    }
+    }                                                                        \
+    struct QES_METHOD_CONCAT(_qes_pub_register_, N)                          \
+    {                                                                        \
+        QES_METHOD_CONCAT(_qes_pub_register_, N) ()                          \
+            {                                                               \
+            QES::BusEventRegistry::instance()->add(                          \
+                QES::makeBusEvent(&post_##eventName, #eventName,             \
+                                  QES::BusEventPublish, __FILE__, __LINE__));\
+            /* 阶段 2：PB 同样把所属类补进反射表（展示名退回 typeid 名）*/ \
+            QES::fwdetail::Reflection::instance()->add(                      \
+                QES::fwdetail::makeTypeInfoForClass<                         \
+                    typename QES::FunctionTraits<                            \
+                        decltype(&post_##eventName)>::ClassType>(            \
+                            __FILE__, __LINE__));                            \
+            Singleton<QES_METHOD_CONCAT(_qes_pub_register_, N)>::_instance;  \
+            }                                                               \
+    };
 
 #endif // METHODREGISTRY_H
