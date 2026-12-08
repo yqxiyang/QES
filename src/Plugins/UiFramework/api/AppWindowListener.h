@@ -1,5 +1,5 @@
-#ifndef QES_UI_SHELLLISTENER_H
-#define QES_UI_SHELLLISTENER_H
+#ifndef QES_UI_APPWINDOWLISTENER_H
+#define QES_UI_APPWINDOWLISTENER_H
 
 #include "UiFramework_global.h"
 
@@ -29,14 +29,26 @@ class UIFRAME_EXPORT AppWindowListener
 public:
     virtual ~AppWindowListener();
 
-    /// 主界面可用：在这里用 shell 的 manager 注册菜单/工具条/面板
+    /// 主界面可用：在这里用 window 的 manager 注册菜单/工具条/面板
     virtual void onWindowReady(AppWindow& shell) = 0;
 
     /// 主界面销毁前：清理自己持有的界面资源（默认不做）
     virtual void onWindowClosing(AppWindow& shell);
+
+    /**
+     * @brief 用户请求关闭主窗口（点 X / Alt+F4）时询问：true 允许，false 否决
+     *
+     * 通用扩展点，默认允许。典型用法：
+     *   - "关闭到托盘"：返回 false，并 window.hide() + 托盘气泡提示；
+     *   - "关闭前确认"：返回 false 弹确认框，用户确认后再调 window.close()。
+     *
+     * @note 插件卸载/进程退出走 AppWindow 析构路径，不经过本回调。
+     *       任一监听器否决则本次关闭被取消；遍历使用快照，允许回调中注销自身。
+     */
+    virtual bool onWindowCloseRequested(AppWindow& shell);
 };
 
 } // namespace ui
 } // namespace QES
 
-#endif // QES_UI_SHELLLISTENER_H
+#endif // QES_UI_APPWINDOWLISTENER_H

@@ -9,7 +9,7 @@
 #include "ToolBarManager.h"
 #include "UiManager.h"
 #include "WindowManager.h"
-
+#include "QCloseEvent"
 #include <QDebug>
 
 namespace QES {
@@ -66,6 +66,19 @@ AppWindow* AppWindow::instance()
         g_shell = new AppWindow();
     }
     return g_shell;
+}
+
+void AppWindow::closeEvent(QCloseEvent* event)
+{
+    // 关闭否决钩子：任一监听器否决则取消本次关闭（如"最小化到托盘"）
+    const QList<AppWindowListener*> listeners = m_listeners;
+    for (int i = 0; i < listeners.size(); ++i) {
+        if (listeners.at(i) && !listeners.at(i)->onWindowCloseRequested(*this)) {
+            event->ignore();
+            return;
+        }
+    }
+    QMainWindow::closeEvent(event);
 }
 
 void AppWindow::destroyWindow()

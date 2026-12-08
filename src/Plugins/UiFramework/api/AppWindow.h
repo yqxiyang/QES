@@ -87,6 +87,9 @@ private:
     explicit AppWindow(QWidget* parent = nullptr);
     ~AppWindow();
 
+    /// 关闭前遍历 AppWindowListener 的 onWindowCloseRequested 否决钩子
+    void closeEvent(QCloseEvent* event) Q_DECL_OVERRIDE;
+
     Q_DISABLE_COPY(AppWindow)
 
     struct ManagerEntry

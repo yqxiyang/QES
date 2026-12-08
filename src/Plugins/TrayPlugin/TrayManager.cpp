@@ -19,6 +19,8 @@ TrayManager::TrayManager(QES::ui::AppWindow* window)
     , m_window(window)
     , m_tray(nullptr)
     , m_menu(new QMenu(window))
+    , m_activationHandler(nullptr)
+    , m_activationContext(nullptr)
 {
     m_menu->setObjectName(QStringLiteral("QESTrayMenu"));
 }
@@ -54,9 +56,13 @@ bool TrayManager::activate(const QString& iconPath, const QString& tooltip)
     m_tray->setToolTip(tooltip.isEmpty() ? m_window->windowTitle() : tooltip);
     m_tray->setContextMenu(m_menu);
 
-    // 双击切换主窗口显隐
+    // 激活行为：业务接管优先，否则默认双击切换主窗口显隐
     QObject::connect(m_tray, &QSystemTrayIcon::activated, m_tray,
                      [this](QSystemTrayIcon::ActivationReason reason) {
+                         if (m_activationHandler) {
+                             m_activationHandler(m_activationContext, static_cast<int>(reason));
+                             return;
+                         }
                          if (reason != QSystemTrayIcon::DoubleClick || !m_window) {
                              return;
                          }
@@ -91,6 +97,12 @@ void TrayManager::showMessage(const QString& title, const QString& text, int tim
     if (m_tray) {
         m_tray->showMessage(title, text, QSystemTrayIcon::Information, timeoutMs);
     }
+}
+
+void TrayManager::setActivationHandler(ActivationHandler handler, void* context)
+{
+    m_activationHandler = handler;
+    m_activationContext = context;
 }
 
 bool TrayManager::addAction(const QString& actionId, int order, const QString& owner)

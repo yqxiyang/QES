@@ -6,51 +6,49 @@ CONFIG += plugin
 
 CONFIG += c++11
 
-# The following define makes your compiler emit warnings if you use
-# any Qt feature that has been marked deprecated (the exact warnings
-# depend on your compiler). Please consult the documentation of the
-# deprecated API in order to know how to port your code away from it.
 DEFINES += QT_DEPRECATED_WARNINGS
 
 # 本工程同时是"基础 UI 框架"：编译时导出符号，供后续界面插件链接
 DEFINES += UIFRAME_LIBRARY
 
+# 目录结构：api/ = 导出接口；src/ = 实现；inc/ = 私有头
+# 本插件无编译期插件依赖（DEPENDS 为空）
+
 SOURCES += \
     ActionConsumer.cpp \
     ActionManager.cpp \
+    AppWindow.cpp \
+    AppWindowListener.cpp \
     CentralListener.cpp \
     CentralManager.cpp \
     DockManager.cpp \
     MenuManager.cpp \
-    AppWindow.cpp \
-    AppWindowListener.cpp \
     StatusBarManager.cpp \
     ToolBarManager.cpp \
-    UiManager.cpp \
     UiFrameworkPlugin.cpp \
+    UiManager.cpp \
     ViewFactory.cpp \
     WindowManager.cpp
 
 HEADERS += \
-    ActionConsumer.h \
-    ActionManager.h \
-    CentralListener.h \
-    CentralManager.h \
-    DockManager.h \
-    MenuManager.h \
-    AppWindow.h \
-    AppWindowListener.h \
-    StatusBarManager.h \
-    ToolBarManager.h \
-    UiFramework_global.h \
-    UiManager.h \
-    UiFrameworkPlugin.h \
-    ViewFactory.h \
-    WindowManager.h
+    api/ActionConsumer.h \
+    api/ActionManager.h \
+    api/AppWindow.h \
+    api/AppWindowListener.h \
+    api/CentralListener.h \
+    api/CentralManager.h \
+    api/DockManager.h \
+    api/MenuManager.h \
+    api/StatusBarManager.h \
+    api/ToolBarManager.h \
+    api/UiFramework_global.h \
+    api/UiManager.h \
+    api/ViewFactory.h \
+    api/WindowManager.h \
+    UiFrameworkPlugin.h
 
 DISTFILES += UiFramework.json
 
-# Default rules for deployment.
 unix {
     target.path = $$[QT_INSTALL_PLUGINS]/generic
 }

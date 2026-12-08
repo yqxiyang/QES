@@ -53,6 +53,28 @@ public:
                      const QString& text,
                      int timeoutMs = 5000);
 
+    /**
+     * @brief 托盘激活原因（与 QSystemTrayIcon::ActivationReason 对应）
+     */
+    enum ActivationReason {
+        ActivateUnknown    = 0,  ///< 未知
+        ActivateContext    = 1,  ///< 请求上下文菜单
+        ActivateDoubleClick= 2,  ///< 双击
+        ActivateTrigger    = 3,  ///< 单击
+        ActivateMiddleClick= 4   ///< 中键点击
+    };
+
+    /// 托盘激活回调：context 为业务上下文，reason 为 ActivationReason
+    typedef void (*ActivationHandler)(void* context, int reason);
+
+    /**
+     * @brief 接管托盘激活行为（单击/双击/中键）
+     *
+     * 设置后默认的"双击切换主窗口显隐"不再执行，由业务全权决定
+     * （如"单击唤起主窗口"）；传 nullptr 恢复默认行为。
+     */
+    void setActivationHandler(ActivationHandler handler, void* context);
+
     /// 把动作仓库中的动作挂到托盘右键菜单；动作须已注册
     bool addAction(const QString& actionId,
                    int order = 100,
@@ -84,10 +106,12 @@ private:
         QAction* action;
     };
 
-    ui::AppWindow*       m_window;
+    ui::AppWindow*   m_window;
     QSystemTrayIcon* m_tray;
     QMenu*           m_menu;
     QList<Entry>     m_entries;
+    ActivationHandler m_activationHandler;
+    void*            m_activationContext;
 };
 
 } // namespace tray

@@ -61,7 +61,7 @@ _BIN_DEST  = $$G_BIN_OS_DESTDIR/$${MODE}
 _LIB_DEST  = $$G_LIB_OS_DESTDIR/$${MODE}
 _SYMB_DEST = $$_LIB_DEST/symbols
 # ==================== 全局路径 ====================
-LIBS        += -L$$_BIN_DEST -L$$_LIB_DEST -L$$_SYMB_DEST
+LIBS        += -L$$_BIN_DEST -L$$_LIB_DEST -L$$_SYMB_DEST -L$$_LIB_DEST/plugins
 
 INCLUDEPATH += $${G_INC_ROOT} $${G_INC_ROOT}/libs $${G_INC_ROOT}/plugins $${SRC_INC} $${G_INC_ROOT}/libs/QESCore
 

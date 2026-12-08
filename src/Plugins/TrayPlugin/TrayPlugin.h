@@ -36,7 +36,7 @@ private:
 class TrayPlugin : public QES::Plugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID IPlugin_iid FILE "Tray.json")
+    Q_PLUGIN_METADATA(IID IPlugin_iid FILE "TrayPlugin.json")
 
 public:
     explicit TrayPlugin(QObject* parent = nullptr);

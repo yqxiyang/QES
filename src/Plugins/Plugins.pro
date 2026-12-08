@@ -11,10 +11,10 @@ SUBDIRS += \
     UiFramework \
     UiDemo \
     Frameless \
-    Tray
+    TrayPlugin
 
 UiDemo.depends += UiFramework
 Frameless.depends += UiFramework
-Tray.depends += UiFramework
+TrayPlugin.depends += UiFramework
 
 
