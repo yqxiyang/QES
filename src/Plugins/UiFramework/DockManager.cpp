@@ -1,5 +1,5 @@
 #include "DockManager.h"
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include <QDebug>
 #include <QDockWidget>
@@ -23,15 +23,15 @@ Qt::DockWidgetArea toQtArea(DockArea area)
 
 } // namespace
 
-DockManager::DockManager(Shell* shell)
+DockManager::DockManager(AppWindow* shell)
     : UiManager(QStringLiteral("dock"))
-    , m_shell(shell)
+    , m_window(shell)
 {
 }
 
 DockManager::~DockManager()
 {
-    // QDockWidget 的 parent 是 Shell，由 Qt 父子体系统一销毁
+    // QDockWidget 的 parent 是 AppWindow，由 Qt 父子体系统一销毁
 }
 
 int DockManager::indexOf(const QString& id) const
@@ -51,7 +51,7 @@ bool DockManager::addDock(const QString& id,
                           DockArea area,
                           const QString& owner)
 {
-    if (!m_shell || !factory) {
+    if (!m_window || !factory) {
         return false;
     }
     if (id.isEmpty() || contains(id)) {
@@ -59,7 +59,7 @@ bool DockManager::addDock(const QString& id,
         return false;
     }
 
-    QDockWidget* dock = new QDockWidget(title, m_shell);
+    QDockWidget* dock = new QDockWidget(title, m_window);
     dock->setObjectName(id);
 
     QWidget* view = factory->create(dock);
@@ -69,7 +69,7 @@ bool DockManager::addDock(const QString& id,
         return false;
     }
     dock->setWidget(view);
-    m_shell->addDockWidget(toQtArea(area), dock);
+    m_window->addDockWidget(toQtArea(area), dock);
 
     Item item;
     item.id    = id;
@@ -89,8 +89,8 @@ bool DockManager::removeDock(const QString& id)
     }
 
     QDockWidget* dock = m_items.at(index).dock;
-    if (m_shell && dock) {
-        m_shell->removeDockWidget(dock);
+    if (m_window && dock) {
+        m_window->removeDockWidget(dock);
         dock->deleteLater();
     }
     m_items.removeAt(index);
@@ -148,14 +148,14 @@ bool DockManager::toggleDock(const QString& id)
 bool DockManager::setDockArea(const QString& id, DockArea area)
 {
     const int index = indexOf(id);
-    if (index < 0 || !m_shell) {
+    if (index < 0 || !m_window) {
         return false;
     }
 
     QDockWidget* dock = m_items[index].dock;
     const bool visible = dock->isVisible();
-    m_shell->removeDockWidget(dock);
-    m_shell->addDockWidget(toQtArea(area), dock);
+    m_window->removeDockWidget(dock);
+    m_window->addDockWidget(toQtArea(area), dock);
     dock->setVisible(visible);
 
     m_items[index].area = area;

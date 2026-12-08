@@ -16,7 +16,7 @@ class QMenuBar;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 
 /**
  * @brief 菜单栏管理器（区域 id："menu"）
@@ -32,7 +32,7 @@ class Shell;
 class UIFRAME_EXPORT MenuManager : public UiManager
 {
 public:
-    explicit MenuManager(Shell* shell);
+    explicit MenuManager(AppWindow* shell);
     ~MenuManager();
 
     /// 注册菜单；parentMenuId 为空时挂在菜单栏，否则作为父菜单的子菜单
@@ -99,7 +99,7 @@ private:
     void insertActionEntry(Menu& menu, Entry& entry);
     void collectWithDescendants(const QString& id, QStringList& ids) const;
 
-    Shell*     m_shell;
+    AppWindow*     m_window;
     /// 构造时缓存菜单栏：外部插件（Frameless）setMenuWidget 接管后，
     /// QMainWindow::menuBar() 可能返回空，缓存指针始终指向同一个 QMenuBar 对象
     QMenuBar*  m_menuBar;

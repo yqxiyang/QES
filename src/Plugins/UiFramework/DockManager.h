@@ -15,7 +15,7 @@ class QWidget;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 
 enum DockArea
 {
@@ -28,7 +28,7 @@ enum DockArea
 /**
  * @brief 停靠面板管理器（区域 id："dock"）
  *
- * 注册即生效：面板立刻被放进 Shell 对应的停靠区，
+ * 注册即生效：面板立刻被放进 AppWindow 对应的停靠区，
  * 因此插件加载顺序不影响界面正确性。
  *
  * @note QMainWindow 没有 Dock 任意位置插入 API，order 仅作元数据保留，
@@ -37,7 +37,7 @@ enum DockArea
 class UIFRAME_EXPORT DockManager : public UiManager
 {
 public:
-    explicit DockManager(Shell* shell);
+    explicit DockManager(AppWindow* shell);
     ~DockManager();
 
     bool addDock(const QString& id,
@@ -80,7 +80,7 @@ private:
 
     int indexOf(const QString& id) const;
 
-    Shell*      m_shell;
+    AppWindow*      m_window;
     QList<Item> m_items;
 };
 

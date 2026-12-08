@@ -16,7 +16,7 @@ class QToolBar;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 
 /**
  * @brief 工具条区管理器（区域 id："toolbar"）
@@ -27,7 +27,7 @@ class Shell;
 class UIFRAME_EXPORT ToolBarManager : public UiManager
 {
 public:
-    explicit ToolBarManager(Shell* shell);
+    explicit ToolBarManager(AppWindow* shell);
     ~ToolBarManager();
 
     bool addToolBar(const QString& id,
@@ -87,7 +87,7 @@ private:
     int indexOf(const QString& id) const;
     static QAction* findBefore(const QList<Entry>& entries, int order);
 
-    Shell*     m_shell;
+    AppWindow*     m_window;
     QList<Bar> m_bars;
 };
 

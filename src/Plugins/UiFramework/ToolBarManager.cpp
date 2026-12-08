@@ -1,7 +1,7 @@
 #include "ToolBarManager.h"
 
 #include "ActionManager.h"
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include <QAction>
 #include <QDebug>
@@ -12,15 +12,15 @@
 namespace QES {
 namespace ui {
 
-ToolBarManager::ToolBarManager(Shell* shell)
+ToolBarManager::ToolBarManager(AppWindow* shell)
     : UiManager(QStringLiteral("toolbar"))
-    , m_shell(shell)
+    , m_window(shell)
 {
 }
 
 ToolBarManager::~ToolBarManager()
 {
-    // QToolBar 的 parent 是 Shell，由 Qt 父子体系统一销毁
+    // QToolBar 的 parent 是 AppWindow，由 Qt 父子体系统一销毁
 }
 
 int ToolBarManager::indexOf(const QString& id) const
@@ -54,8 +54,8 @@ bool ToolBarManager::addToolBar(const QString& id,
                                 int order,
                                 const QString& owner)
 {
-    if (!m_shell || id.isEmpty()) {
-        qWarning() << "ToolBarManager::addToolBar 工具条 id 为空或 Shell 不可用";
+    if (!m_window || id.isEmpty()) {
+        qWarning() << "ToolBarManager::addToolBar 工具条 id 为空或 AppWindow 不可用";
         return false;
     }
     if (contains(id)) {
@@ -63,7 +63,7 @@ bool ToolBarManager::addToolBar(const QString& id,
         return false;
     }
 
-    QToolBar* bar = new QToolBar(title, m_shell);
+    QToolBar* bar = new QToolBar(title, m_window);
     bar->setObjectName(id);
 
     // 同一区域内按 order 找插入锚点
@@ -77,9 +77,9 @@ bool ToolBarManager::addToolBar(const QString& id,
         }
     }
     if (before) {
-        m_shell->insertToolBar(before, bar);
+        m_window->insertToolBar(before, bar);
     } else {
-        m_shell->addToolBar(area, bar);
+        m_window->addToolBar(area, bar);
     }
 
     Bar item;
@@ -104,7 +104,7 @@ bool ToolBarManager::addAction(const QString& toolBarId,
         return false;
     }
 
-    QAction* action = m_shell->actions()->action(actionId);
+    QAction* action = m_window->actions()->action(actionId);
     if (!action) {
         qWarning() << "ToolBarManager::addAction 动作未注册:" << actionId;
         return false;
@@ -166,8 +166,8 @@ bool ToolBarManager::removeToolBar(const QString& id)
     }
 
     QToolBar* bar = m_bars.at(index).bar;
-    m_shell->removeToolBar(bar);
-    delete bar; // 分隔符随工具条级联销毁；动作本体 parent 是 Shell，不受影响
+    m_window->removeToolBar(bar);
+    delete bar; // 分隔符随工具条级联销毁；动作本体 parent 是 AppWindow，不受影响
     m_bars.removeAt(index);
     return true;
 }

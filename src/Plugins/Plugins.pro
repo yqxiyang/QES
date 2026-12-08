@@ -8,11 +8,11 @@ SUBDIRS += \
     MultiplexSerialPort \
     Plugin1 \
     Plugin2 \
-    UiPlugin \
+    UiFramework \
     UiDemo \
     Frameless
 
-UiDemo.depends += UiPlugin
-Frameless.depends += UiPlugin
+UiDemo.depends += UiFramework
+Frameless.depends += UiFramework
 
 

@@ -1,7 +1,7 @@
 #include "MenuManager.h"
 
 #include "ActionManager.h"
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include <QAction>
 #include <QDebug>
@@ -13,9 +13,9 @@
 namespace QES {
 namespace ui {
 
-MenuManager::MenuManager(Shell* shell)
+MenuManager::MenuManager(AppWindow* shell)
     : UiManager(QStringLiteral("menu"))
-    , m_shell(shell)
+    , m_window(shell)
     , m_menuBar(shell->menuBar()) // 首次调用即 lazy 创建，此后对象唯一
 {
 }
@@ -56,8 +56,8 @@ bool MenuManager::addMenu(const QString& id,
                           const QString& parentMenuId,
                           const QString& owner)
 {
-    if (!m_shell || id.isEmpty()) {
-        qWarning() << "MenuManager::addMenu 菜单 id 为空或 Shell 不可用";
+    if (!m_window || id.isEmpty()) {
+        qWarning() << "MenuManager::addMenu 菜单 id 为空或 AppWindow 不可用";
         return false;
     }
     if (contains(id)) {
@@ -148,7 +148,7 @@ bool MenuManager::addAction(const QString& menuId,
         return false;
     }
 
-    QAction* action = m_shell->actions()->action(actionId);
+    QAction* action = m_window->actions()->action(actionId);
     if (!action) {
         qWarning() << "MenuManager::addAction 动作未注册:" << actionId;
         return false;

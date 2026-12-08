@@ -21,12 +21,12 @@ SOURCES += \
     CentralManager.cpp \
     DockManager.cpp \
     MenuManager.cpp \
-    Shell.cpp \
-    ShellListener.cpp \
+    AppWindow.cpp \
+    AppWindowListener.cpp \
     StatusBarManager.cpp \
     ToolBarManager.cpp \
     UiManager.cpp \
-    UiPlugin.cpp \
+    UiFrameworkPlugin.cpp \
     ViewFactory.cpp \
     WindowManager.cpp
 
@@ -36,17 +36,17 @@ HEADERS += \
     CentralManager.h \
     DockManager.h \
     MenuManager.h \
-    Shell.h \
-    ShellListener.h \
+    AppWindow.h \
+    AppWindowListener.h \
     StatusBarManager.h \
     ToolBarManager.h \
     UiFramework_global.h \
     UiManager.h \
-    UiPlugin.h \
+    UiFrameworkPlugin.h \
     ViewFactory.h \
     WindowManager.h
 
-DISTFILES += UiPlugin.json
+DISTFILES += UiFramework.json
 
 # Default rules for deployment.
 unix {

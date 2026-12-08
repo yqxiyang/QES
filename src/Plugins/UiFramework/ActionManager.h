@@ -14,7 +14,7 @@ class QAction;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 
 /**
  * @brief 一个动作的描述
@@ -43,7 +43,7 @@ struct UIFRAME_EXPORT ActionDesc
 /**
  * @brief 动作仓库与状态中心（区域 id："action"）
  *
- * 每个动作只创建一份 QAction（parent 为 Shell），菜单栏与工具条按动作 id
+ * 每个动作只创建一份 QAction（parent 为 AppWindow），菜单栏与工具条按动作 id
  * 引用同一份对象，勾选/禁用/隐藏状态在各区域天然同步。
  *
  * 删除动作时会先通知菜单/工具条摘除引用，再销毁 QAction。
@@ -51,7 +51,7 @@ struct UIFRAME_EXPORT ActionDesc
 class UIFRAME_EXPORT ActionManager : public UiManager
 {
 public:
-    explicit ActionManager(Shell* shell);
+    explicit ActionManager(AppWindow* shell);
     ~ActionManager();
 
     bool addAction(const ActionDesc& desc, const QString& owner = QString());
@@ -101,7 +101,7 @@ private:
 
     int indexOf(const QString& id) const;
 
-    Shell*     m_shell;
+    AppWindow*     m_window;
     QList<Item> m_items;
 };
 

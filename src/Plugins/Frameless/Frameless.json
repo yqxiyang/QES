@@ -2,5 +2,5 @@
     "name" : "Frameless",
     "version" : "1.0.0",
     "description" : "无边框界面插件：拖拽移动 / 8向缩放 / 菜单栏融合标题栏 / Aero Snap",
-    "depends" : ["UiPlugin"]
+    "depends" : ["UiFramework"]
 }

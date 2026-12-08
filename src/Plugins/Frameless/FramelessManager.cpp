@@ -1,7 +1,7 @@
 #include "FramelessManager.h"
 
 #include "FramelessTitleBar.h"
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -14,9 +14,9 @@
 namespace QES {
 namespace frameless {
 
-FramelessManager::FramelessManager(QES::ui::Shell* shell)
+FramelessManager::FramelessManager(QES::ui::AppWindow* shell)
     : QES::ui::UiManager(QStringLiteral("frameless"))
-    , m_shell(shell)
+    , m_window(shell)
     , m_titleBar(nullptr)
     , m_enabled(false)
 {
@@ -35,34 +35,34 @@ bool FramelessManager::isEnabled() const
 
 void FramelessManager::enable()
 {
-    if (m_enabled || !m_shell) {
+    if (m_enabled || !m_window) {
         return;
     }
 
-    m_oldFlags = m_shell->windowFlags();
+    m_oldFlags = m_window->windowFlags();
 
     // 标题栏融合菜单栏：菜单仍是同一个 QMenuBar 对象，MenuManager 无感知
-    m_titleBar = new FramelessTitleBar(m_shell);
-    m_titleBar->embedMenuBar(m_shell->menuBar());
-    m_shell->setMenuWidget(m_titleBar);
+    m_titleBar = new FramelessTitleBar(m_window);
+    m_titleBar->embedMenuBar(m_window->menuBar());
+    m_window->setMenuWidget(m_titleBar);
 
-    m_shell->setWindowFlags(m_oldFlags | Qt::FramelessWindowHint);
+    m_window->setWindowFlags(m_oldFlags | Qt::FramelessWindowHint);
 
 #ifdef Q_OS_WIN
     // FramelessWindowHint 会去掉 WS_THICKFRAME，补回以保留系统缩放循环
-    HWND hwnd = reinterpret_cast<HWND>(m_shell->winId());
+    HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
     const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
     SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_THICKFRAME);
     qApp->installNativeEventFilter(this);
 #endif
 
     m_enabled = true;
-    m_shell->show(); // setWindowFlags 会隐藏窗口，需重新显示
+    m_window->show(); // setWindowFlags 会隐藏窗口，需重新显示
 }
 
 void FramelessManager::disable()
 {
-    if (!m_enabled || !m_shell) {
+    if (!m_enabled || !m_window) {
         return;
     }
 
@@ -72,16 +72,16 @@ void FramelessManager::disable()
 
     // 还原菜单栏与窗口装饰
     QMenuBar* bar = m_titleBar->takeMenuBar();
-    m_shell->setMenuWidget(nullptr);
+    m_window->setMenuWidget(nullptr);
     if (bar) {
-        m_shell->setMenuBar(bar);
+        m_window->setMenuBar(bar);
     }
-    m_shell->setWindowFlags(m_oldFlags);
+    m_window->setWindowFlags(m_oldFlags);
     delete m_titleBar;
     m_titleBar = nullptr;
 
     m_enabled = false;
-    m_shell->show();
+    m_window->show();
 }
 
 void FramelessManager::removeByOwner(const QString& owner)
@@ -99,13 +99,13 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
                                          long* result)
 {
 #ifdef Q_OS_WIN
-    if (!m_enabled || !m_shell || eventType != QByteArrayLiteral("windows_generic_MSG")) {
+    if (!m_enabled || !m_window || eventType != QByteArrayLiteral("windows_generic_MSG")) {
         return false;
     }
 
     MSG* msg = static_cast<MSG*>(message);
     if (msg->message != WM_NCHITTEST
-        || msg->hwnd != reinterpret_cast<HWND>(m_shell->winId())) {
+        || msg->hwnd != reinterpret_cast<HWND>(m_window->winId())) {
         return false;
     }
 
@@ -115,9 +115,9 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
     const QPoint globalPos(x, y);
 
     // 1. 边缘热区（最大化时不允许缩放），顶部边缘优先于标题栏拖拽区
-    if (!m_shell->isMaximized()) {
+    if (!m_window->isMaximized()) {
         const int border = 6;
-        const QRect rect = m_shell->frameGeometry();
+        const QRect rect = m_window->frameGeometry();
 
         const bool onLeft   = x >= rect.left() && x < rect.left() + border;
         const bool onRight  = x < rect.right() && x >= rect.right() - border;

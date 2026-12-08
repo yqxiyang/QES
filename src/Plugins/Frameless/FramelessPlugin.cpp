@@ -1,7 +1,7 @@
 #include "FramelessPlugin.h"
 
 #include "FramelessManager.h"
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include <QDebug>
 
@@ -16,15 +16,15 @@ QString FramelessUiListener::ownerName() const
                     : QStringLiteral("Frameless");
 }
 
-void FramelessUiListener::onShellReady(QES::ui::Shell& shell)
+void FramelessUiListener::onWindowReady(QES::ui::AppWindow& shell)
 {
-    // 注册外部 manager：Shell 接管所有权，卸载时 removeByOwner 连带回收
+    // 注册外部 manager：AppWindow 接管所有权，卸载时 removeByOwner 连带回收
     if (shell.addManager(new QES::frameless::FramelessManager(&shell), ownerName())) {
         qDebug() << "FramelessManager 已注册，无边框窗口生效";
     }
 }
 
-void FramelessUiListener::onShellClosing(QES::ui::Shell& shell)
+void FramelessUiListener::onWindowClosing(QES::ui::AppWindow& shell)
 {
     shell.removeByOwner(ownerName());
 }
@@ -44,7 +44,7 @@ FramelessPlugin::~FramelessPlugin()
 
 void FramelessPlugin::init()
 {
-    QES::ui::Shell* shell = QES::ui::Shell::instance();
+    QES::ui::AppWindow* shell = QES::ui::AppWindow::instance();
     if (shell) {
         shell->addListener(m_listener);
     }
@@ -52,7 +52,7 @@ void FramelessPlugin::init()
 
 bool FramelessPlugin::closed()
 {
-    QES::ui::Shell* shell = QES::ui::Shell::instance();
+    QES::ui::AppWindow* shell = QES::ui::AppWindow::instance();
     if (shell) {
         shell->removeListener(m_listener);
         shell->removeByOwner(QString::fromLatin1(metaObject()->className()));

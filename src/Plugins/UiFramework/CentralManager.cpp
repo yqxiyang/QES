@@ -1,7 +1,7 @@
 #include "CentralManager.h"
 
 #include "CentralListener.h"
-#include "Shell.h"
+#include "AppWindow.h"
 #include "ViewFactory.h"
 
 #include <QDebug>
@@ -11,15 +11,15 @@
 namespace QES {
 namespace ui {
 
-CentralManager::CentralManager(Shell* shell)
+CentralManager::CentralManager(AppWindow* shell)
     : UiManager(QStringLiteral("central"))
-    , m_shell(shell)
+    , m_window(shell)
     , m_tabs(new QTabWidget(shell))
 {
     m_tabs->setObjectName(QStringLiteral("QESCentralTabs"));
     m_tabs->setTabsClosable(true);
     m_tabs->setDocumentMode(true);
-    m_shell->setCentralWidget(m_tabs);
+    m_window->setCentralWidget(m_tabs);
 
     QObject::connect(m_tabs, &QTabWidget::tabCloseRequested, m_tabs,
                      [this](int index) {

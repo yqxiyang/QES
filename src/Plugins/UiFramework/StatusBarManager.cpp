@@ -1,6 +1,6 @@
 #include "StatusBarManager.h"
 
-#include "Shell.h"
+#include "AppWindow.h"
 #include "ViewFactory.h"
 
 #include <QDebug>
@@ -10,9 +10,9 @@
 namespace QES {
 namespace ui {
 
-StatusBarManager::StatusBarManager(Shell* shell)
+StatusBarManager::StatusBarManager(AppWindow* shell)
     : UiManager(QStringLiteral("statusbar"))
-    , m_shell(shell)
+    , m_window(shell)
 {
 }
 
@@ -33,15 +33,15 @@ int StatusBarManager::indexOf(const QString& id) const
 
 void StatusBarManager::showMessage(const QString& text, int timeoutMs)
 {
-    if (m_shell) {
-        m_shell->statusBar()->showMessage(text, timeoutMs);
+    if (m_window) {
+        m_window->statusBar()->showMessage(text, timeoutMs);
     }
 }
 
 void StatusBarManager::clearMessage()
 {
-    if (m_shell) {
-        m_shell->statusBar()->clearMessage();
+    if (m_window) {
+        m_window->statusBar()->clearMessage();
     }
 }
 
@@ -50,7 +50,7 @@ bool StatusBarManager::addPermanentWidget(const QString& id,
                                           int order,
                                           const QString& owner)
 {
-    if (!m_shell || !factory) {
+    if (!m_window || !factory) {
         return false;
     }
     if (id.isEmpty() || contains(id)) {
@@ -58,7 +58,7 @@ bool StatusBarManager::addPermanentWidget(const QString& id,
         return false;
     }
 
-    QWidget* widget = factory->create(m_shell->statusBar());
+    QWidget* widget = factory->create(m_window->statusBar());
     if (!widget) {
         qWarning() << "StatusBarManager::addPermanentWidget 视图创建失败:" << id << factory->className();
         return false;
@@ -73,7 +73,7 @@ bool StatusBarManager::addPermanentWidget(const QString& id,
             break;
         }
     }
-    m_shell->statusBar()->insertPermanentWidget(pos, widget);
+    m_window->statusBar()->insertPermanentWidget(pos, widget);
 
     Item item;
     item.id     = id;
@@ -92,8 +92,8 @@ bool StatusBarManager::removeWidget(const QString& id)
     }
 
     QWidget* widget = m_items.at(index).widget;
-    if (m_shell && widget) {
-        m_shell->statusBar()->removeWidget(widget);
+    if (m_window && widget) {
+        m_window->statusBar()->removeWidget(widget);
         widget->deleteLater();
     }
     m_items.removeAt(index);

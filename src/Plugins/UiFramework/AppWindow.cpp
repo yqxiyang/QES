@@ -1,10 +1,10 @@
-#include "Shell.h"
+#include "AppWindow.h"
 
 #include "ActionManager.h"
 #include "CentralManager.h"
 #include "DockManager.h"
 #include "MenuManager.h"
-#include "ShellListener.h"
+#include "AppWindowListener.h"
 #include "StatusBarManager.h"
 #include "ToolBarManager.h"
 #include "UiManager.h"
@@ -17,11 +17,11 @@ namespace ui {
 
 namespace {
 
-Shell* g_shell = nullptr;
+AppWindow* g_shell = nullptr;
 
 } // namespace
 
-Shell::Shell(QWidget* parent)
+AppWindow::AppWindow(QWidget* parent)
     : QMainWindow(parent)
 {
     setObjectName(QStringLiteral("QESShell"));
@@ -40,13 +40,13 @@ Shell::Shell(QWidget* parent)
     resize(1280, 800);
 }
 
-Shell::~Shell()
+AppWindow::~AppWindow()
 {
     // 1. 先通知监听器（快照遍历，允许回调中注销自身）
-    const QList<ShellListener*> listeners = m_listeners;
+    const QList<AppWindowListener*> listeners = m_listeners;
     for (int i = 0; i < listeners.size(); ++i) {
         if (listeners.at(i)) {
-            listeners.at(i)->onShellClosing(*this);
+            listeners.at(i)->onWindowClosing(*this);
         }
     }
     m_listeners.clear();
@@ -60,28 +60,28 @@ Shell::~Shell()
     m_managers.clear();
 }
 
-Shell* Shell::instance()
+AppWindow* AppWindow::instance()
 {
     if (!g_shell) {
-        g_shell = new Shell();
+        g_shell = new AppWindow();
     }
     return g_shell;
 }
 
-void Shell::destroyShell()
+void AppWindow::destroyWindow()
 {
     delete g_shell;
     g_shell = nullptr;
 }
 
-bool Shell::addManager(UiManager* manager, const QString& owner)
+bool AppWindow::addManager(UiManager* manager, const QString& owner)
 {
     if (!manager || manager->id().isEmpty()) {
-        qWarning() << "Shell::addManager 管理器为空或 id 为空";
+        qWarning() << "AppWindow::addManager 管理器为空或 id 为空";
         return false;
     }
     if (this->manager(manager->id())) {
-        qWarning() << "Shell::addManager 管理器 id 重复:" << manager->id();
+        qWarning() << "AppWindow::addManager 管理器 id 重复:" << manager->id();
         return false;
     }
 
@@ -92,7 +92,7 @@ bool Shell::addManager(UiManager* manager, const QString& owner)
     return true;
 }
 
-UiManager* Shell::manager(const QString& id) const
+UiManager* AppWindow::manager(const QString& id) const
 {
     for (int i = 0; i < m_managers.size(); ++i) {
         if (m_managers.at(i).manager->id() == id) {
@@ -102,7 +102,7 @@ UiManager* Shell::manager(const QString& id) const
     return nullptr;
 }
 
-QStringList Shell::managerIds() const
+QStringList AppWindow::managerIds() const
 {
     QStringList ids;
     for (int i = 0; i < m_managers.size(); ++i) {
@@ -111,7 +111,7 @@ QStringList Shell::managerIds() const
     return ids;
 }
 
-void Shell::removeByOwner(const QString& owner)
+void AppWindow::removeByOwner(const QString& owner)
 {
     if (owner.isEmpty()) {
         return;
@@ -136,7 +136,7 @@ void Shell::removeByOwner(const QString& owner)
     }
 }
 
-bool Shell::addListener(ShellListener* listener)
+bool AppWindow::addListener(AppWindowListener* listener)
 {
     if (!listener || m_listeners.contains(listener)) {
         return false;
@@ -144,12 +144,12 @@ bool Shell::addListener(ShellListener* listener)
 
     m_listeners.append(listener);
 
-    // Shell 已存在即视为就绪：直接回调，插件无需关心加载顺序
-    listener->onShellReady(*this);
+    // AppWindow 已存在即视为就绪：直接回调，插件无需关心加载顺序
+    listener->onWindowReady(*this);
     return true;
 }
 
-bool Shell::removeListener(ShellListener* listener)
+bool AppWindow::removeListener(AppWindowListener* listener)
 {
     const int index = m_listeners.indexOf(listener);
     if (index < 0) {
@@ -159,37 +159,37 @@ bool Shell::removeListener(ShellListener* listener)
     return true;
 }
 
-ActionManager* Shell::actions() const
+ActionManager* AppWindow::actions() const
 {
     return static_cast<ActionManager*>(manager(QStringLiteral("action")));
 }
 
-MenuManager* Shell::menus() const
+MenuManager* AppWindow::menus() const
 {
     return static_cast<MenuManager*>(manager(QStringLiteral("menu")));
 }
 
-ToolBarManager* Shell::toolBars() const
+ToolBarManager* AppWindow::toolBars() const
 {
     return static_cast<ToolBarManager*>(manager(QStringLiteral("toolbar")));
 }
 
-CentralManager* Shell::central() const
+CentralManager* AppWindow::central() const
 {
     return static_cast<CentralManager*>(manager(QStringLiteral("central")));
 }
 
-DockManager* Shell::docks() const
+DockManager* AppWindow::docks() const
 {
     return static_cast<DockManager*>(manager(QStringLiteral("dock")));
 }
 
-StatusBarManager* Shell::statusBarManager() const
+StatusBarManager* AppWindow::statusBarManager() const
 {
     return static_cast<StatusBarManager*>(manager(QStringLiteral("statusbar")));
 }
 
-WindowManager* Shell::windowManager() const
+WindowManager* AppWindow::windowManager() const
 {
     return static_cast<WindowManager*>(manager(QStringLiteral("window")));
 }

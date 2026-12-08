@@ -11,13 +11,13 @@
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 
 /**
  * @brief 窗口管理器（区域 id："window"）
  *
  * 只提供窗口通用控制（标题/图标/几何/显示状态），不含任何专用扩展钩子。
- * 无边框等扩展由外部插件的 UiManager 子类基于 Shell 的 QMainWindow
+ * 无边框等扩展由外部插件的 UiManager 子类基于 AppWindow 的 QMainWindow
  * 公开 API 自行实现，本类不需要为此修改（开闭原则）。
  *
  * 窗口属性不属于任何 owner 资源，removeByOwner 为空实现。
@@ -25,7 +25,7 @@ class Shell;
 class UIFRAME_EXPORT WindowManager : public UiManager
 {
 public:
-    explicit WindowManager(Shell* shell);
+    explicit WindowManager(AppWindow* shell);
     ~WindowManager();
 
     void setTitle(const QString& title);
@@ -54,7 +54,7 @@ public:
 private:
     Q_DISABLE_COPY(WindowManager)
 
-    Shell* m_shell;
+    AppWindow* m_window;
 };
 
 } // namespace ui

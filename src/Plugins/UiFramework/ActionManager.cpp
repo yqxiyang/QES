@@ -1,7 +1,7 @@
 #include "ActionManager.h"
 
 #include "MenuManager.h"
-#include "Shell.h"
+#include "AppWindow.h"
 #include "ToolBarManager.h"
 
 #include <QAction>
@@ -22,15 +22,15 @@ ActionDesc::ActionDesc()
 {
 }
 
-ActionManager::ActionManager(Shell* shell)
+ActionManager::ActionManager(AppWindow* shell)
     : UiManager(QStringLiteral("action"))
-    , m_shell(shell)
+    , m_window(shell)
 {
 }
 
 ActionManager::~ActionManager()
 {
-    // QAction 的 parent 是 Shell，由 Qt 父子体系统一销毁
+    // QAction 的 parent 是 AppWindow，由 Qt 父子体系统一销毁
 }
 
 int ActionManager::indexOf(const QString& id) const
@@ -45,8 +45,8 @@ int ActionManager::indexOf(const QString& id) const
 
 bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
 {
-    if (!m_shell || desc.id.isEmpty()) {
-        qWarning() << "ActionManager::addAction 动作 id 为空或 Shell 不可用";
+    if (!m_window || desc.id.isEmpty()) {
+        qWarning() << "ActionManager::addAction 动作 id 为空或 AppWindow 不可用";
         return false;
     }
     if (contains(desc.id)) {
@@ -54,7 +54,7 @@ bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
         return false;
     }
 
-    QAction* action = new QAction(desc.text, m_shell);
+    QAction* action = new QAction(desc.text, m_window);
     action->setObjectName(desc.id);
     if (!desc.iconPath.isEmpty()) {
         action->setIcon(QIcon(desc.iconPath));
@@ -93,12 +93,12 @@ bool ActionManager::removeAction(const QString& id)
     }
 
     // 先摘除各区域引用，再销毁动作本体
-    if (m_shell) {
-        MenuManager* menus = static_cast<MenuManager*>(m_shell->manager(QStringLiteral("menu")));
+    if (m_window) {
+        MenuManager* menus = static_cast<MenuManager*>(m_window->manager(QStringLiteral("menu")));
         if (menus) {
             menus->detachAction(id);
         }
-        ToolBarManager* toolBars = static_cast<ToolBarManager*>(m_shell->manager(QStringLiteral("toolbar")));
+        ToolBarManager* toolBars = static_cast<ToolBarManager*>(m_window->manager(QStringLiteral("toolbar")));
         if (toolBars) {
             toolBars->detachAction(id);
         }

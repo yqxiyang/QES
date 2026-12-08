@@ -8,7 +8,7 @@
 #include <QSet>
 
 namespace QES {
-namespace ui { class Shell; }
+namespace ui { class AppWindow; }
 
 namespace frameless {
 
@@ -17,12 +17,12 @@ class FramelessTitleBar;
 /**
  * @brief 无边框窗口管理器（区域 id："frameless"）
  *
- * 外部 UiManager 子类的首个实例：基于 Shell 的 QMainWindow 公开 API 实现，
- * 对 UiPlugin 零修改（开闭原则实证）。
+ * 外部 UiManager 子类的首个实例：基于 AppWindow 的 QMainWindow 公开 API 实现，
+ * 对 UiFrameworkPlugin 零修改（开闭原则实证）。
  *
  * 实现路线（Windows 原生）：
  *   - Qt::FramelessWindowHint 去系统边框，补 WS_THICKFRAME 保留缩放能力；
- *   - 注册 QAbstractNativeEventFilter 处理 Shell 的 WM_NCHITTEST：
+ *   - 注册 QAbstractNativeEventFilter 处理 AppWindow 的 WM_NCHITTEST：
  *     标题栏拖拽区 → HTCAPTION（系统接管移动/Aero Snap/双击最大化），
  *     四边四角热区 → HTLEFT…HTBOTTOMRIGHT（系统接管 8 向缩放）；
  *   - 标题栏经 QMainWindow::setMenuWidget() 安装，菜单栏融合其中。
@@ -34,12 +34,12 @@ class FramelessManager : public QES::ui::UiManager,
                          public QAbstractNativeEventFilter
 {
 public:
-    explicit FramelessManager(QES::ui::Shell* shell);
+    explicit FramelessManager(QES::ui::AppWindow* shell);
     ~FramelessManager() Q_DECL_OVERRIDE;
 
     bool isEnabled() const;
 
-    /// UiManager：自身资源由 Shell 统一回收，无按 owner 分散资源
+    /// UiManager：自身资源由 AppWindow 统一回收，无按 owner 分散资源
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
     void shutdown() Q_DECL_OVERRIDE;
 
@@ -52,7 +52,7 @@ private:
     void enable();
     void disable();
 
-    QES::ui::Shell* m_shell;
+    QES::ui::AppWindow* m_window;
     FramelessTitleBar* m_titleBar;
     bool         m_enabled;
     Qt::WindowFlags m_oldFlags;

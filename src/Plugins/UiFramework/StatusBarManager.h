@@ -13,7 +13,7 @@ class QWidget;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 struct ViewFactory;
 
 /**
@@ -25,7 +25,7 @@ struct ViewFactory;
 class UIFRAME_EXPORT StatusBarManager : public UiManager
 {
 public:
-    explicit StatusBarManager(Shell* shell);
+    explicit StatusBarManager(AppWindow* shell);
     ~StatusBarManager();
 
     /// 临时消息；timeoutMs 为 0 时持续显示
@@ -58,7 +58,7 @@ private:
 
     int indexOf(const QString& id) const;
 
-    Shell*      m_shell;
+    AppWindow*      m_window;
     QList<Item> m_items;    ///< 与状态栏永久控件顺序保持一致
 };
 

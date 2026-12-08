@@ -16,7 +16,7 @@ class QWidget;
 namespace QES {
 namespace ui {
 
-class Shell;
+class AppWindow;
 class CentralListener;
 struct ViewFactory;
 
@@ -31,7 +31,7 @@ struct ViewFactory;
 class UIFRAME_EXPORT CentralManager : public UiManager
 {
 public:
-    explicit CentralManager(Shell* shell);
+    explicit CentralManager(AppWindow* shell);
     ~CentralManager();
 
     /// 打开页签并激活；id 已存在时仅激活现有页并返回 true
@@ -72,7 +72,7 @@ private:
     QString pageIdOf(QWidget* view) const;
     void notifyCurrentChanged();
 
-    Shell*      m_shell;
+    AppWindow*      m_window;
     QTabWidget* m_tabs;
     QList<Page> m_pages;
     QList<CentralListener*> m_listeners;

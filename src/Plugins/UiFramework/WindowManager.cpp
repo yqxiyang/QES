@@ -1,13 +1,13 @@
 #include "WindowManager.h"
 
-#include "Shell.h"
+#include "AppWindow.h"
 
 namespace QES {
 namespace ui {
 
-WindowManager::WindowManager(Shell* shell)
+WindowManager::WindowManager(AppWindow* shell)
     : UiManager(QStringLiteral("window"))
-    , m_shell(shell)
+    , m_window(shell)
 {
 }
 
@@ -17,72 +17,72 @@ WindowManager::~WindowManager()
 
 void WindowManager::setTitle(const QString& title)
 {
-    m_shell->setWindowTitle(title);
+    m_window->setWindowTitle(title);
 }
 
 QString WindowManager::title() const
 {
-    return m_shell->windowTitle();
+    return m_window->windowTitle();
 }
 
 void WindowManager::setIcon(const QIcon& icon)
 {
-    m_shell->setWindowIcon(icon);
+    m_window->setWindowIcon(icon);
 }
 
 QIcon WindowManager::icon() const
 {
-    return m_shell->windowIcon();
+    return m_window->windowIcon();
 }
 
 void WindowManager::setGeometry(const QRect& geometry)
 {
-    m_shell->setGeometry(geometry);
+    m_window->setGeometry(geometry);
 }
 
 QRect WindowManager::geometry() const
 {
-    return m_shell->geometry();
+    return m_window->geometry();
 }
 
 void WindowManager::setMinimumSize(const QSize& size)
 {
-    m_shell->setMinimumSize(size);
+    m_window->setMinimumSize(size);
 }
 
 QSize WindowManager::minimumSize() const
 {
-    return m_shell->minimumSize();
+    return m_window->minimumSize();
 }
 
 void WindowManager::setMaximumSize(const QSize& size)
 {
-    m_shell->setMaximumSize(size);
+    m_window->setMaximumSize(size);
 }
 
 QSize WindowManager::maximumSize() const
 {
-    return m_shell->maximumSize();
+    return m_window->maximumSize();
 }
 
 void WindowManager::showNormal()
 {
-    m_shell->showNormal();
+    m_window->showNormal();
 }
 
 void WindowManager::showMinimized()
 {
-    m_shell->showMinimized();
+    m_window->showMinimized();
 }
 
 void WindowManager::showMaximized()
 {
-    m_shell->showMaximized();
+    m_window->showMaximized();
 }
 
 void WindowManager::showFullScreen()
 {
-    m_shell->showFullScreen();
+    m_window->showFullScreen();
 }
 
 void WindowManager::removeByOwner(const QString& owner)

@@ -28,7 +28,7 @@ class FramelessTitleBar : public QWidget
 public:
     explicit FramelessTitleBar(QMainWindow* window, QWidget* parent = nullptr);
 
-    /// 把 Shell 原有的菜单栏嵌入标题栏（同一 QMenuBar 对象，MenuManager 无感知）
+    /// 把 AppWindow 原有的菜单栏嵌入标题栏（同一 QMenuBar 对象，MenuManager 无感知）
     void embedMenuBar(QMenuBar* bar);
 
     /// 拆出菜单栏并置空父对象（还原普通窗口时调用）
