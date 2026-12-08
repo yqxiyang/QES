@@ -8,19 +8,6 @@
 namespace QES {
 namespace ui {
 
-ViewFactory::~ViewFactory()
-{
-}
-
-DockManager::DockManager(Shell* shell)
-    : m_shell(shell)
-{
-}
-
-DockManager::~DockManager()
-{
-}
-
 namespace {
 
 Qt::DockWidgetArea toQtArea(DockArea area)
@@ -35,6 +22,27 @@ Qt::DockWidgetArea toQtArea(DockArea area)
 }
 
 } // namespace
+
+DockManager::DockManager(Shell* shell)
+    : UiManager(QStringLiteral("dock"))
+    , m_shell(shell)
+{
+}
+
+DockManager::~DockManager()
+{
+    // QDockWidget 的 parent 是 Shell，由 Qt 父子体系统一销毁
+}
+
+int DockManager::indexOf(const QString& id) const
+{
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).id == id) {
+            return i;
+        }
+    }
+    return -1;
+}
 
 bool DockManager::addDock(const QString& id,
                           const QString& title,
@@ -53,7 +61,14 @@ bool DockManager::addDock(const QString& id,
 
     QDockWidget* dock = new QDockWidget(title, m_shell);
     dock->setObjectName(id);
-    dock->setWidget(factory->create(dock));
+
+    QWidget* view = factory->create(dock);
+    if (!view) {
+        qWarning() << "DockManager::addDock 视图创建失败:" << id << factory->className();
+        delete dock;
+        return false;
+    }
+    dock->setWidget(view);
     m_shell->addDockWidget(toQtArea(area), dock);
 
     Item item;
@@ -66,6 +81,22 @@ bool DockManager::addDock(const QString& id,
     return true;
 }
 
+bool DockManager::removeDock(const QString& id)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
+    }
+
+    QDockWidget* dock = m_items.at(index).dock;
+    if (m_shell && dock) {
+        m_shell->removeDockWidget(dock);
+        dock->deleteLater();
+    }
+    m_items.removeAt(index);
+    return true;
+}
+
 std::size_t DockManager::removeDocksByOwner(const QString& owner)
 {
     if (owner.isEmpty()) {
@@ -74,47 +105,77 @@ std::size_t DockManager::removeDocksByOwner(const QString& owner)
 
     std::size_t removed = 0;
     for (int i = m_items.size() - 1; i >= 0; --i) {
-        if (m_items.at(i).owner != owner) {
-            continue;
+        if (m_items.at(i).owner == owner) {
+            if (removeDock(m_items.at(i).id)) {
+                ++removed;
+            }
         }
-
-        QDockWidget* dock = static_cast<QDockWidget*>(m_items.at(i).dock);
-        if (m_shell && dock) {
-            m_shell->removeDockWidget(dock);
-            dock->deleteLater();
-        }
-        m_items.removeAt(i);
-        ++removed;
     }
     return removed;
 }
 
-bool DockManager::removeDock(const QString& id)
+bool DockManager::showDock(const QString& id)
 {
-    for (int i = 0; i < m_items.size(); ++i) {
-        if (m_items.at(i).id != id) {
-            continue;
-        }
-
-        QDockWidget* dock = static_cast<QDockWidget*>(m_items.at(i).dock);
-        if (m_shell && dock) {
-            m_shell->removeDockWidget(dock);
-            dock->deleteLater();
-        }
-        m_items.removeAt(i);
-        return true;
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
     }
-    return false;
+    m_items[index].dock->show();
+    return true;
+}
+
+bool DockManager::hideDock(const QString& id)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
+    }
+    m_items[index].dock->hide();
+    return true;
+}
+
+bool DockManager::toggleDock(const QString& id)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
+    }
+    QDockWidget* dock = m_items[index].dock;
+    dock->setVisible(!dock->isVisible());
+    return true;
+}
+
+bool DockManager::setDockArea(const QString& id, DockArea area)
+{
+    const int index = indexOf(id);
+    if (index < 0 || !m_shell) {
+        return false;
+    }
+
+    QDockWidget* dock = m_items[index].dock;
+    const bool visible = dock->isVisible();
+    m_shell->removeDockWidget(dock);
+    m_shell->addDockWidget(toQtArea(area), dock);
+    dock->setVisible(visible);
+
+    m_items[index].area = area;
+    return true;
+}
+
+bool DockManager::isVisible(const QString& id) const
+{
+    const int index = indexOf(id);
+    return index >= 0 && m_items.at(index).dock->isVisible();
 }
 
 bool DockManager::contains(const QString& id) const
 {
-    for (int i = 0; i < m_items.size(); ++i) {
-        if (m_items.at(i).id == id) {
-            return true;
-        }
-    }
-    return false;
+    return indexOf(id) >= 0;
+}
+
+void DockManager::removeByOwner(const QString& owner)
+{
+    removeDocksByOwner(owner);
 }
 
 } // namespace ui

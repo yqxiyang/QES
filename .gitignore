@@ -87,4 +87,3 @@ source/generic/ImageProvider/lib/*
 .qmake.conf
 
 bin/
-src/Plugins/

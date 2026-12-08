@@ -1,31 +1,21 @@
 #ifndef QES_UI_DOCKMANAGER_H
 #define QES_UI_DOCKMANAGER_H
 
-#include "UiFramework_global.h"
+#include "UiManager.h"
+#include "ViewFactory.h"
 
 #include <QList>
 #include <QString>
 
+#include <cstddef>
+
+class QDockWidget;
 class QWidget;
 
 namespace QES {
 namespace ui {
 
 class Shell;
-
-/**
- * @brief 视图工厂
- *
- * 界面插件唯一需要接触 Qt 的地方：由它产出一个 QWidget。
- * 内部建议用 Reflection::create() 或自己的类创建视图，避免 Shell 依赖插件类型。
- */
-struct UIFRAME_EXPORT ViewFactory
-{
-    virtual ~ViewFactory();
-    virtual QWidget* create(QWidget* parent) = 0;
-    /// 供日志与契约自检使用
-    virtual QString className() const = 0;
-};
 
 enum DockArea
 {
@@ -36,14 +26,15 @@ enum DockArea
 };
 
 /**
- * @brief 停靠面板管理器
+ * @brief 停靠面板管理器（区域 id："dock"）
  *
  * 注册即生效：面板立刻被放进 Shell 对应的停靠区，
- * 因此插件加载顺序不影响界面正确性（顺序只由 order 决定插入先后）。
+ * 因此插件加载顺序不影响界面正确性。
  *
- * @note ViewFactory 的生命周期由注册方负责，本类不持有其所有权。
+ * @note QMainWindow 没有 Dock 任意位置插入 API，order 仅作元数据保留，
+ *       不为排序重排 Dock（避免破坏用户布局）；Dock 增强由后续专门插件承担。
  */
-class UIFRAME_EXPORT DockManager
+class UIFRAME_EXPORT DockManager : public UiManager
 {
 public:
     explicit DockManager(Shell* shell);
@@ -56,17 +47,27 @@ public:
                  DockArea area = DockRight,
                  const QString& owner = QString());
 
-    /// 按插件名批量摘除面板（插件卸载时调用）
-    std::size_t removeDocksByOwner(const QString& owner);
-
     /// 注销一个面板
     bool removeDock(const QString& id);
 
+    /// 按插件名批量摘除面板
+    std::size_t removeDocksByOwner(const QString& owner);
+
+    bool showDock(const QString& id);
+    bool hideDock(const QString& id);
+    bool toggleDock(const QString& id);
+
+    /// 移动停靠区域，保持原有可见性
+    bool setDockArea(const QString& id, DockArea area);
+
+    bool isVisible(const QString& id) const;
     bool contains(const QString& id) const;
 
+    /// UiManager：按 owner 回收
+    void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
+
 private:
-    DockManager(const DockManager&);
-    DockManager& operator=(const DockManager&);
+    Q_DISABLE_COPY(DockManager)
 
     struct Item
     {
@@ -74,10 +75,12 @@ private:
         QString  owner;
         int      order;
         DockArea area;
-        void*    dock; ///< QDockWidget*，头文件里不引入 QtWidgets 依赖
+        QDockWidget* dock;
     };
 
-    Shell*     m_shell;
+    int indexOf(const QString& id) const;
+
+    Shell*      m_shell;
     QList<Item> m_items;
 };
 

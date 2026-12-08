@@ -1,88 +1,112 @@
 #include "ActionManager.h"
-#include "Shell.h"
 
+#include "MenuManager.h"
+#include "Shell.h"
+#include "ToolBarManager.h"
+
+#include <QAction>
 #include <QDebug>
+#include <QIcon>
+#include <QKeySequence>
 
 namespace QES {
 namespace ui {
 
 ActionDesc::ActionDesc()
-    : order(0)
-    , handler(nullptr)
+    : handler(nullptr)
     , context(nullptr)
     , checkable(false)
-{
-}
-
-ActionCategory::ActionCategory()
-    : place(PlaceMenu)
-    , order(100)
+    , enabled(true)
+    , visible(true)
+    , checked(false)
 {
 }
 
 ActionManager::ActionManager(Shell* shell)
-    : m_shell(shell)
+    : UiManager(QStringLiteral("action"))
+    , m_shell(shell)
 {
 }
 
 ActionManager::~ActionManager()
 {
+    // QAction 的 parent 是 Shell，由 Qt 父子体系统一销毁
 }
 
-bool ActionManager::addCategory(const QString& id, const QString& title, int place, int order)
+int ActionManager::indexOf(const QString& id) const
 {
-    if (id.isEmpty()) {
-        qWarning() << "ActionManager::addCategory 类别 id 为空";
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).desc.id == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
+{
+    if (!m_shell || desc.id.isEmpty()) {
+        qWarning() << "ActionManager::addAction 动作 id 为空或 Shell 不可用";
+        return false;
+    }
+    if (contains(desc.id)) {
+        qWarning() << "ActionManager::addAction 动作 id 重复:" << desc.id;
         return false;
     }
 
-    for (int i = 0; i < m_categories.size(); ++i) {
-        if (m_categories.at(i).id == id) {
-            qWarning() << "ActionManager::addCategory 类别已存在:" << id;
-            return false;
-        }
+    QAction* action = new QAction(desc.text, m_shell);
+    action->setObjectName(desc.id);
+    if (!desc.iconPath.isEmpty()) {
+        action->setIcon(QIcon(desc.iconPath));
+    }
+    if (!desc.shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(desc.shortcut));
+    }
+    action->setCheckable(desc.checkable);
+    action->setEnabled(desc.enabled);
+    action->setVisible(desc.visible);
+    if (desc.checkable) {
+        action->setChecked(desc.checked);
     }
 
-    ActionCategory category;
-    category.id    = id;
-    category.title = title;
-    category.place = place;
-    category.order = order;
-    m_categories.append(category);
+    if (desc.handler) {
+        void (*handler)(void*) = desc.handler;
+        void* context = desc.context;
+        QObject::connect(action, &QAction::triggered, action, [handler, context]() {
+            handler(context);
+        });
+    }
+
+    Item item;
+    item.desc   = desc;
+    item.owner  = owner;
+    item.action = action;
+    m_items.append(item);
     return true;
 }
 
-bool ActionManager::addAction(const QString& categoryId,
-                              const ActionDesc& desc,
-                              const QString& owner)
+bool ActionManager::removeAction(const QString& id)
 {
-    if (desc.id.isEmpty()) {
-        qWarning() << "ActionManager::addAction 动作 id 为空";
+    const int index = indexOf(id);
+    if (index < 0) {
         return false;
     }
 
-    for (int i = 0; i < m_categories.size(); ++i) {
-        ActionCategory& category = m_categories[i];
-        if (category.id != categoryId) {
-            continue;
+    // 先摘除各区域引用，再销毁动作本体
+    if (m_shell) {
+        MenuManager* menus = static_cast<MenuManager*>(m_shell->manager(QStringLiteral("menu")));
+        if (menus) {
+            menus->detachAction(id);
         }
-
-        for (int j = 0; j < category.actions.size(); ++j) {
-            if (category.actions.at(j).first.id == desc.id) {
-                qWarning() << "ActionManager::addAction 动作 id 重复:" << desc.id;
-                return false;
-            }
+        ToolBarManager* toolBars = static_cast<ToolBarManager*>(m_shell->manager(QStringLiteral("toolbar")));
+        if (toolBars) {
+            toolBars->detachAction(id);
         }
-
-        category.actions.append(qMakePair(desc, owner));
-        if (m_shell) {
-            m_shell->rebuild();
-        }
-        return true;
     }
 
-    qWarning() << "ActionManager::addAction 类别不存在:" << categoryId;
-    return false;
+    delete m_items.at(index).action;
+    m_items.removeAt(index);
+    return true;
 }
 
 std::size_t ActionManager::removeActionsByOwner(const QString& owner)
@@ -91,26 +115,118 @@ std::size_t ActionManager::removeActionsByOwner(const QString& owner)
         return 0;
     }
 
-    std::size_t removed = 0;
-    for (int i = 0; i < m_categories.size(); ++i) {
-        ActionCategory& category = m_categories[i];
-        for (int j = category.actions.size() - 1; j >= 0; --j) {
-            if (category.actions.at(j).second == owner) {
-                category.actions.removeAt(j);
-                ++removed;
-            }
+    QStringList ids;
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).owner == owner) {
+            ids.append(m_items.at(i).desc.id);
         }
     }
 
-    if (removed > 0 && m_shell) {
-        m_shell->rebuild();
+    std::size_t removed = 0;
+    for (int i = 0; i < ids.size(); ++i) {
+        if (removeAction(ids.at(i))) {
+            ++removed;
+        }
     }
     return removed;
 }
 
-const QList<ActionCategory>& ActionManager::categories() const
+bool ActionManager::contains(const QString& id) const
 {
-    return m_categories;
+    return indexOf(id) >= 0;
+}
+
+QStringList ActionManager::actionIds() const
+{
+    QStringList ids;
+    for (int i = 0; i < m_items.size(); ++i) {
+        ids.append(m_items.at(i).desc.id);
+    }
+    return ids;
+}
+
+ActionDesc ActionManager::actionDesc(const QString& id) const
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return ActionDesc();
+    }
+
+    ActionDesc desc = m_items.at(index).desc;
+    const QAction* action = m_items.at(index).action;
+    desc.enabled = action->isEnabled();
+    desc.visible = action->isVisible();
+    desc.checked = action->isChecked();
+    return desc;
+}
+
+bool ActionManager::trigger(const QString& id)
+{
+    const int index = indexOf(id);
+    if (index < 0 || !m_items.at(index).action->isEnabled()) {
+        return false;
+    }
+    m_items.at(index).action->trigger();
+    return true;
+}
+
+bool ActionManager::setEnabled(const QString& id, bool enabled)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
+    }
+    m_items[index].action->setEnabled(enabled);
+    return true;
+}
+
+bool ActionManager::setVisible(const QString& id, bool visible)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return false;
+    }
+    m_items[index].action->setVisible(visible);
+    return true;
+}
+
+bool ActionManager::setChecked(const QString& id, bool checked)
+{
+    const int index = indexOf(id);
+    if (index < 0 || !m_items.at(index).action->isCheckable()) {
+        return false;
+    }
+    m_items[index].action->setChecked(checked);
+    return true;
+}
+
+bool ActionManager::isEnabled(const QString& id) const
+{
+    const int index = indexOf(id);
+    return index >= 0 && m_items.at(index).action->isEnabled();
+}
+
+bool ActionManager::isVisible(const QString& id) const
+{
+    const int index = indexOf(id);
+    return index >= 0 && m_items.at(index).action->isVisible();
+}
+
+bool ActionManager::isChecked(const QString& id) const
+{
+    const int index = indexOf(id);
+    return index >= 0 && m_items.at(index).action->isChecked();
+}
+
+void ActionManager::removeByOwner(const QString& owner)
+{
+    removeActionsByOwner(owner);
+}
+
+QAction* ActionManager::action(const QString& id) const
+{
+    const int index = indexOf(id);
+    return index >= 0 ? m_items.at(index).action : nullptr;
 }
 
 } // namespace ui

@@ -1,11 +1,15 @@
 #ifndef QES_UI_ACTIONMANAGER_H
 #define QES_UI_ACTIONMANAGER_H
 
-#include "UiFramework_global.h"
+#include "UiManager.h"
 
 #include <QList>
-#include <QPair>
 #include <QString>
+#include <QStringList>
+
+#include <cstddef>
+
+class QAction;
 
 namespace QES {
 namespace ui {
@@ -13,20 +17,12 @@ namespace ui {
 class Shell;
 
 /**
- * @brief 动作出现的位置（参考 MagicDraw ActionsManager 的类别机制）
- */
-enum ActionPlace
-{
-    PlaceMenu    = 0x01, ///< 主菜单
-    PlaceToolBar = 0x02, ///< 工具条
-    PlaceContext = 0x04  ///< 右键菜单（当前仅登记，尚未装配）
-};
-
-/**
  * @brief 一个动作的描述
  *
  * 回调使用裸函数指针 + void* 上下文，避免跨 DLL 传递 std::function 的
  * 模板实例化问题；调用方在 handler 内自行做类型转换即可。
+ *
+ * 动作 id 全局唯一；显示顺序(order)不在此处，由菜单/工具条的引用项决定。
  */
 struct UIFRAME_EXPORT ActionDesc
 {
@@ -34,62 +30,79 @@ struct UIFRAME_EXPORT ActionDesc
     QString text;       ///< 显示文本
     QString iconPath;   ///< 图标资源路径，可为空
     QString shortcut;   ///< 快捷键，如 "Ctrl+R"，可为空
-    int     order;      ///< 同类内的排序，小的在前
     void  (*handler)(void* context); ///< 触发回调
     void*   context;    ///< 回调上下文，通常是插件对象指针
     bool    checkable;  ///< 是否可勾选
+    bool    enabled;    ///< 初始可用状态
+    bool    visible;    ///< 初始可见状态
+    bool    checked;    ///< 初始勾选状态（仅 checkable 有意义）
 
     ActionDesc();
 };
 
 /**
- * @brief 一个动作类别
- */
-struct UIFRAME_EXPORT ActionCategory
-{
-    QString id;
-    QString title;
-    int     place;
-    int     order;
-    QList<QPair<ActionDesc, QString> > actions; ///< (动作, 所属插件名)
-
-    ActionCategory();
-};
-
-/**
- * @brief 动作注册表
+ * @brief 动作仓库与状态中心（区域 id："action"）
  *
- * 插件只描述"动作属于哪个类别"，菜单栏与工具条由 Shell 统一生成，
- * 插件不需要知道自己的动作被摆到界面的哪个位置。
+ * 每个动作只创建一份 QAction（parent 为 Shell），菜单栏与工具条按动作 id
+ * 引用同一份对象，勾选/禁用/隐藏状态在各区域天然同步。
  *
- * @note 变更会立即触发 Shell::rebuild()，因此插件可以在任意时刻注册。
+ * 删除动作时会先通知菜单/工具条摘除引用，再销毁 QAction。
  */
-class UIFRAME_EXPORT ActionManager
+class UIFRAME_EXPORT ActionManager : public UiManager
 {
 public:
     explicit ActionManager(Shell* shell);
     ~ActionManager();
 
-    /// 注册类别；已存在同名类别时返回 false
-    bool addCategory(const QString& id, const QString& title, int place, int order = 100);
+    bool addAction(const ActionDesc& desc, const QString& owner = QString());
 
-    /// 注册动作；类别不存在或 id 重复时返回 false
-    bool addAction(const QString& categoryId,
-                   const ActionDesc& desc,
-                   const QString& owner = QString());
+    /// 删除动作：先摘除菜单/工具条中的引用，再销毁 QAction
+    bool removeAction(const QString& id);
 
-    /// 按插件名批量摘除动作（插件卸载时调用）
+    /// 按插件名批量摘除动作
     std::size_t removeActionsByOwner(const QString& owner);
 
-    /// 供 Shell 重建界面时读取
-    const QList<ActionCategory>& categories() const;
+    bool contains(const QString& id) const;
+    QStringList actionIds() const;
+
+    /// 返回同步了当前 enabled/visible/checked 状态的描述；不存在时返回空 id 的默认对象
+    ActionDesc actionDesc(const QString& id) const;
+
+    /// 程序触发；动作不存在或已禁用时返回 false
+    bool trigger(const QString& id);
+
+    bool setEnabled(const QString& id, bool enabled);
+    bool setVisible(const QString& id, bool visible);
+    /// 非 checkable 动作返回 false
+    bool setChecked(const QString& id, bool checked);
+
+    bool isEnabled(const QString& id) const;
+    bool isVisible(const QString& id) const;
+    bool isChecked(const QString& id) const;
+
+    /// UiManager：按 owner 回收
+    void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
 private:
-    ActionManager(const ActionManager&);
-    ActionManager& operator=(const ActionManager&);
+    Q_DISABLE_COPY(ActionManager)
 
-    Shell*                m_shell;
-    QList<ActionCategory> m_categories;
+    /// 仅供菜单/工具条装配时取底层 QAction，不进入公共 API
+    QAction* action(const QString& id) const;
+
+    friend class MenuManager;
+    friend class ToolBarManager;
+
+    struct Item
+    {
+        ActionDesc desc;
+        QString    owner;
+        QAction*   action;
+    };
+
+    int indexOf(const QString& id) const;
+
+    Shell*     m_shell;
+    QList<Item> m_items;
 };
 
 } // namespace ui

@@ -1,20 +1,16 @@
 #include "Shell.h"
 
 #include "ActionManager.h"
+#include "CentralManager.h"
 #include "DockManager.h"
+#include "MenuManager.h"
 #include "ShellListener.h"
+#include "StatusBarManager.h"
+#include "ToolBarManager.h"
+#include "UiManager.h"
+#include "WindowManager.h"
 
-#include <QAction>
 #include <QDebug>
-#include <QIcon>
-#include <QLabel>
-#include <QMenu>
-#include <QMenuBar>
-#include <QStatusBar>
-#include <QTabWidget>
-#include <QToolBar>
-
-#include <algorithm>
 
 namespace QES {
 namespace ui {
@@ -23,69 +19,121 @@ namespace {
 
 Shell* g_shell = nullptr;
 
-bool actionLessThan(const QPair<ActionDesc, QString>& lhs,
-                    const QPair<ActionDesc, QString>& rhs)
-{
-    return lhs.first.order < rhs.first.order;
-}
-
-bool categoryLessThan(const ActionCategory& lhs, const ActionCategory& rhs)
-{
-    return lhs.order < rhs.order;
-}
-
-QAction* createAction(const ActionDesc& desc, QObject* owner)
-{
-    QAction* action = new QAction(desc.text, owner);
-    action->setObjectName(desc.id);
-
-    if (!desc.iconPath.isEmpty()) {
-        action->setIcon(QIcon(desc.iconPath));
-    }
-    if (!desc.shortcut.isEmpty()) {
-        action->setShortcut(QKeySequence(desc.shortcut));
-    }
-    action->setCheckable(desc.checkable);
-
-    if (desc.handler) {
-        const ActionDesc captured = desc;
-        QObject::connect(action, &QAction::triggered, owner, [captured]() {
-            captured.handler(captured.context);
-        });
-    }
-    return action;
-}
-
 } // namespace
 
 Shell::Shell(QWidget* parent)
     : QMainWindow(parent)
-    , m_actions(new ActionManager(this))
-    , m_docks(new DockManager(this))
-    , m_tabs(new QTabWidget(this))
 {
     setObjectName(QStringLiteral("QESShell"));
-    setWindowTitle(QStringLiteral("QES"));
+
+    // 内置区域与外部扩展共用 addManager 注册机制。
+    // 顺序：动作仓库最先（菜单/工具条依赖它），中央区完成唯一一次 setCentralWidget。
+    addManager(new ActionManager(this));
+    addManager(new WindowManager(this));
+    addManager(new CentralManager(this));
+    addManager(new DockManager(this));
+    addManager(new StatusBarManager(this));
+    addManager(new MenuManager(this));
+    addManager(new ToolBarManager(this));
+
+    windowManager()->setTitle(QStringLiteral("QES"));
     resize(1280, 800);
-
-    m_tabs->setTabsClosable(false);
-    m_tabs->setDocumentMode(true);
-    setCentralWidget(m_tabs);
-
-    rebuild();
 }
 
 Shell::~Shell()
 {
-    for (int i = 0; i < m_listeners.size(); ++i) {
-        if (m_listeners.at(i)) {
-            m_listeners.at(i)->onShellClosing(*this);
+    // 1. 先通知监听器（快照遍历，允许回调中注销自身）
+    const QList<ShellListener*> listeners = m_listeners;
+    for (int i = 0; i < listeners.size(); ++i) {
+        if (listeners.at(i)) {
+            listeners.at(i)->onShellClosing(*this);
         }
     }
     m_listeners.clear();
 
-    delete m_docks;
-    delete m_actions;
+    // 2. 逆注册顺序销毁管理器：菜单/工具条先于动作仓库销毁
+    for (int i = m_managers.size() - 1; i >= 0; --i) {
+        UiManager* manager = m_managers.at(i).manager;
+        manager->shutdown();
+        delete manager;
+    }
+    m_managers.clear();
+}
+
+Shell* Shell::instance()
+{
+    if (!g_shell) {
+        g_shell = new Shell();
+    }
+    return g_shell;
+}
+
+void Shell::destroyShell()
+{
+    delete g_shell;
+    g_shell = nullptr;
+}
+
+bool Shell::addManager(UiManager* manager, const QString& owner)
+{
+    if (!manager || manager->id().isEmpty()) {
+        qWarning() << "Shell::addManager 管理器为空或 id 为空";
+        return false;
+    }
+    if (this->manager(manager->id())) {
+        qWarning() << "Shell::addManager 管理器 id 重复:" << manager->id();
+        return false;
+    }
+
+    ManagerEntry entry;
+    entry.manager = manager;
+    entry.owner   = owner;
+    m_managers.append(entry);
+    return true;
+}
+
+UiManager* Shell::manager(const QString& id) const
+{
+    for (int i = 0; i < m_managers.size(); ++i) {
+        if (m_managers.at(i).manager->id() == id) {
+            return m_managers.at(i).manager;
+        }
+    }
+    return nullptr;
+}
+
+QStringList Shell::managerIds() const
+{
+    QStringList ids;
+    for (int i = 0; i < m_managers.size(); ++i) {
+        ids.append(m_managers.at(i).manager->id());
+    }
+    return ids;
+}
+
+void Shell::removeByOwner(const QString& owner)
+{
+    if (owner.isEmpty()) {
+        return;
+    }
+
+    // 1. 所有 manager 清理该 owner 的资源（快照遍历，防重入）
+    const QList<ManagerEntry> snapshot = m_managers;
+    for (int i = 0; i < snapshot.size(); ++i) {
+        if (snapshot.at(i).manager) {
+            snapshot.at(i).manager->removeByOwner(owner);
+        }
+    }
+
+    // 2. 销毁该 owner 注册的 manager 本体（内置 manager owner 为空，不受影响）
+    for (int i = m_managers.size() - 1; i >= 0; --i) {
+        if (m_managers.at(i).owner == owner) {
+            UiManager* manager = m_managers.at(i).manager;
+            manager->shutdown();
+            m_managers.removeAt(i);
+            delete manager;
+        }
+    }
 }
 
 bool Shell::addListener(ShellListener* listener)
@@ -111,105 +159,39 @@ bool Shell::removeListener(ShellListener* listener)
     return true;
 }
 
-ShellListener::~ShellListener()
-{
-}
-
-void ShellListener::onShellClosing(Shell& shell)
-{
-    Q_UNUSED(shell);
-}
-
-Shell* Shell::instance()
-{
-    if (!g_shell) {
-        g_shell = new Shell();
-    }
-    return g_shell;
-}
-
-void Shell::destroyShell()
-{
-    delete g_shell;
-    g_shell = nullptr;
-}
-
 ActionManager* Shell::actions() const
 {
-    return m_actions;
+    return static_cast<ActionManager*>(manager(QStringLiteral("action")));
+}
+
+MenuManager* Shell::menus() const
+{
+    return static_cast<MenuManager*>(manager(QStringLiteral("menu")));
+}
+
+ToolBarManager* Shell::toolBars() const
+{
+    return static_cast<ToolBarManager*>(manager(QStringLiteral("toolbar")));
+}
+
+CentralManager* Shell::central() const
+{
+    return static_cast<CentralManager*>(manager(QStringLiteral("central")));
 }
 
 DockManager* Shell::docks() const
 {
-    return m_docks;
+    return static_cast<DockManager*>(manager(QStringLiteral("dock")));
 }
 
-bool Shell::addPage(const QString& id, const QString& title, ViewFactory* factory)
+StatusBarManager* Shell::statusBarManager() const
 {
-    if (!factory) {
-        return false;
-    }
-
-    QWidget* view = factory->create(m_tabs);
-    if (!view) {
-        qWarning() << "Shell::addPage 视图创建失败:" << id;
-        return false;
-    }
-    view->setObjectName(id);
-    m_tabs->addTab(view, title);
-    m_tabs->setCurrentWidget(view);
-    return true;
+    return static_cast<StatusBarManager*>(manager(QStringLiteral("statusbar")));
 }
 
-void Shell::setStatusText(const QString& text)
+WindowManager* Shell::windowManager() const
 {
-    statusBar()->showMessage(text);
-}
-
-void Shell::rebuild()
-{
-    if (!m_actions) {
-        return;
-    }
-
-    // 菜单栏：整体替换，旧栏由 QMainWindow 负责销毁
-    QMenuBar* bar = new QMenuBar(this);
-    setMenuBar(bar);
-
-    // 工具条：逐个摘除后销毁
-    for (int i = 0; i < m_toolbars.size(); ++i) {
-        removeToolBar(m_toolbars.at(i));
-        delete m_toolbars.at(i);
-    }
-    m_toolbars.clear();
-
-    QList<ActionCategory> categories = m_actions->categories();
-    std::sort(categories.begin(), categories.end(), categoryLessThan);
-
-    for (int i = 0; i < categories.size(); ++i) {
-        const ActionCategory& category = categories.at(i);
-
-        QList<QPair<ActionDesc, QString> > actions = category.actions;
-        std::sort(actions.begin(), actions.end(), actionLessThan);
-
-        const QString title = category.title.isEmpty() ? category.id : category.title;
-
-        if (category.place & PlaceMenu) {
-            QMenu* menu = bar->addMenu(title);
-            for (int j = 0; j < actions.size(); ++j) {
-                menu->addAction(createAction(actions.at(j).first, menu));
-            }
-        }
-
-        if (category.place & PlaceToolBar) {
-            QToolBar* toolBar = addToolBar(title);
-            toolBar->setObjectName(category.id);
-            for (int j = 0; j < actions.size(); ++j) {
-                toolBar->addAction(createAction(actions.at(j).first, toolBar));
-            }
-            m_toolbars.append(toolBar);
-        }
-    }
+    return static_cast<WindowManager*>(manager(QStringLiteral("window")));
 }
 
 } // namespace ui

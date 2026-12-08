@@ -15,24 +15,36 @@ DEFINES += QT_DEPRECATED_WARNINGS
 # 本工程同时是"基础 UI 框架"：编译时导出符号，供后续界面插件链接
 DEFINES += UIFRAME_LIBRARY
 
-# You can also make your code fail to compile if it uses deprecated APIs.
-# In order to do so, uncomment the following line.
-# You can also select to disable deprecated APIs only up to a certain version of Qt.
-#DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
-
 SOURCES += \
     ActionManager.cpp \
+    CentralListener.cpp \
+    CentralManager.cpp \
     DockManager.cpp \
+    MenuManager.cpp \
     Shell.cpp \
-    UiPlugin.cpp
+    ShellListener.cpp \
+    StatusBarManager.cpp \
+    ToolBarManager.cpp \
+    UiManager.cpp \
+    UiPlugin.cpp \
+    ViewFactory.cpp \
+    WindowManager.cpp
 
 HEADERS += \
     ActionManager.h \
+    CentralListener.h \
+    CentralManager.h \
     DockManager.h \
+    MenuManager.h \
     Shell.h \
     ShellListener.h \
+    StatusBarManager.h \
+    ToolBarManager.h \
     UiFramework_global.h \
-    UiPlugin.h
+    UiManager.h \
+    UiPlugin.h \
+    ViewFactory.h \
+    WindowManager.h
 
 DISTFILES += UiPlugin.json
 

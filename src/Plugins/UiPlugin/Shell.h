@@ -6,28 +6,33 @@
 #include <QList>
 #include <QMainWindow>
 #include <QString>
-
-class QTabWidget;
-class QToolBar;
+#include <QStringList>
 
 namespace QES {
 namespace ui {
 
+class UiManager;
 class ActionManager;
+class MenuManager;
+class ToolBarManager;
+class CentralManager;
 class DockManager;
+class StatusBarManager;
+class WindowManager;
 class ShellListener;
-struct ViewFactory;
 
 /**
- * @brief 主界面骨架（Shell）
+ * @brief 主界面骨架（Shell）—— 开放扩展的界面基座
  *
- * 职责只有三件事：
- *   1. 持有 ActionManager / DockManager，供插件注册；
- *   2. 把注册结果装配成菜单栏、工具条、停靠面板；
- *   3. 提供中央页签区与状态栏。
+ * Shell 只做四件事：
+ *   1. 持有 UiManager 注册表（内置区域与外部扩展走同一机制）；
+ *   2. 提供 addManager/manager(id)，新功能 = 新的 UiManager 子类，
+ *      不需要修改 Shell 或 UiPlugin 的任何代码（开闭原则）；
+ *   3. removeByOwner(owner) 一键回收某插件的全部界面资源，
+ *      包括该插件注册的 manager 本体；
+ *   4. 维护 ShellListener 的就绪/关闭通知。
  *
- * 业务一律不在 Shell 里实现——插件通过管理器往上挂东西，
- * 因此后续新增界面不需要改 Shell。
+ * 业务一律不在 Shell 里实现——插件通过管理器往上挂东西。
  *
  * @note 首次访问 lazily 创建，必须在 GUI 线程调用。
  */
@@ -42,8 +47,21 @@ public:
     /// 主动销毁（进程退出前调用，避免 QApplication 析构顺序问题）
     static void destroyShell();
 
-    ActionManager* actions() const;
-    DockManager*   docks() const;
+    /// 注册管理器；id 重复或为空时拒绝（失败不接管所有权，调用方自行释放）
+    bool addManager(UiManager* manager, const QString& owner = QString());
+
+    /// 按 id 取管理器，调用方自行 cast 到具体类型
+    UiManager* manager(const QString& id) const;
+    QStringList managerIds() const;
+
+    /**
+     * @brief 回收某插件的全部界面资源
+     *
+     * 先让所有 manager 清理该 owner 的资源，再 shutdown + delete 该 owner
+     * 注册的 manager 本体（保证其析构代码在插件 DLL 卸载前执行）。
+     * 内置 manager 的 owner 为空，永远不会被回收。
+     */
+    void removeByOwner(const QString& owner);
 
     /**
      * @brief 注册界面监听器
@@ -56,27 +74,29 @@ public:
     /// 注销监听器（不负责释放）
     bool removeListener(ShellListener* listener);
 
-    /// 往中央页签区加一页
-    bool addPage(const QString& id, const QString& title, ViewFactory* factory);
-
-    /// 状态栏提示
-    void setStatusText(const QString& text);
-
-    /// 动作表变化后重建菜单与工具条（ActionManager 内部自动调用）
-    void rebuild();
+    // ---- 内置区域便捷访问器（外部扩展区域走 manager(id)，此处无需新增）----
+    ActionManager*   actions() const;
+    MenuManager*     menus() const;
+    ToolBarManager*  toolBars() const;
+    CentralManager*  central() const;
+    DockManager*     docks() const;
+    StatusBarManager* statusBarManager() const;
+    WindowManager*   windowManager() const;
 
 private:
     explicit Shell(QWidget* parent = nullptr);
     ~Shell();
 
-    Shell(const Shell&);
-    Shell& operator=(const Shell&);
+    Q_DISABLE_COPY(Shell)
 
-    ActionManager*          m_actions;
-    DockManager*            m_docks;
-    QTabWidget*             m_tabs;
-    QList<QToolBar*>        m_toolbars;
-    QList<ShellListener*>   m_listeners;
+    struct ManagerEntry
+    {
+        UiManager* manager;
+        QString    owner;
+    };
+
+    QList<ManagerEntry>  m_managers;
+    QList<ShellListener*> m_listeners;
 };
 
 } // namespace ui
