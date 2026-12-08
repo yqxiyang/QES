@@ -12,7 +12,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
-
+#include <QDebug>
 #include "QESCore_global.h"
 #include "AnyType.h"
 #include "Event.h"
@@ -85,7 +85,7 @@ class EventBase;
  *       但 EventBus 对象本身只应在其属主线程内使用
  *       （对象线程亲和性约束，跨线程投递请走投递队列）。
  */
-class EventBusManager
+class QESCORE_EXPORT EventBusManager
 {
 public:
     /**
@@ -223,18 +223,21 @@ public:
                          std::chrono::milliseconds timeout,
                          bool *completed = 0,
                          const SubscriberFilter &filter = SubscriberFilter());
-
-private:
-    EventBusManager() {}
     ~EventBusManager();
+private:
+
+    EventBusManager();
 
     EventBusManager(const EventBusManager&) = delete;
     EventBusManager& operator=(const EventBusManager&) = delete;
 
 private:
+    static  EventBusManager s_instance;
     mutable std::mutex                                  _mutex;   ///< 保护 _buses 结构本身
     std::map<std::thread::id, std::unique_ptr<EventBus> > _buses; ///< <线程id, 该线程总线>
-}; // class EventBusManager
+};
+
+
 
 /**
  * @brief 线程作用域守卫：构造时登记本线程总线，析构时移除。

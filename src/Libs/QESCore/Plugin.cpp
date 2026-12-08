@@ -7,7 +7,9 @@ QES::Plugin::Plugin(QObject *parent): QObject(parent), m_registry(fwdetail::curr
 
 QES::Plugin::~Plugin()
 {
-    delete m_registry;
+    // m_registry 是从 currentRegistry() 借用的指针，
+    // 所有权归 PluginLoaderPrivate（由其析构释放），此处不得 delete，
+    // 否则与 PluginLoader 构成双重释放。
 }
 
 QString QES::Plugin::plginName()

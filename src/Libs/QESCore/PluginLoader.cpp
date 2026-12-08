@@ -55,7 +55,25 @@ PluginLoader::PluginLoader(const QString &plgPath)
 
 PluginLoader::~PluginLoader()
 {
+    qDebug()<<Q_FUNC_INFO<<d->m_plgs;
+    for (auto v : d->m_plgs) {
+        v->closed();
+        delete v;
+    }
+    if(d->m_defaultPlugin)
+    {
+        d->m_defaultPlugin->closed();
+        delete d->m_defaultPlugin;
+    }
+    if(d->m_pluginLoader.isLoaded())
+    {
+        d->m_pluginLoader.unload();
+        d->m_pluginLoader.deleteLater();
+    }
+
+
     delete d->registry;
+    delete d;
 }
 
 QJsonObject PluginLoader::metaData() const
@@ -146,7 +164,7 @@ IPlugin *PluginLoader::create(const QString &exampleName)
             d->m_plgs.insert(exampleName,p);
         }
     }
-    if(!p)  PluginException(pluginName(),QStringLiteral("该插件实例化失败"),PluginException::PluginAbiMismatch);
+    if(!p)  QESPLG_THROW(pluginName(),QStringLiteral("该插件实例化失败"),PluginException::PluginAbiMismatch);
     return p;
 }
 

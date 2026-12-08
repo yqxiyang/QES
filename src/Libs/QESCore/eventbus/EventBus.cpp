@@ -730,18 +730,24 @@ std::list< Subscriber *> EventBus::find(const std::string &name)
     }
     return result;
 }
-
+EventBusManager EventBusManager:: s_instance;
 //////////////////////////////////////////////////////////////////////////
 // class EventBusManager
-
 EventBusManager* EventBusManager::getInstance()
 {
-    static EventBusManager s_instance;
+    // 进程级基础设施，刻意泄漏（leaky singleton）：退出时不析构管理器与总线。
+    // 若使用函数内静态对象，退出时 _buses 的 unique_ptr 会销毁全部总线，
+    // 而晚于管理器析构的 Subscriber 会在 ~Subscriber() 里通过
+    // forEachEventBus 遍历已销毁的总线表（悬垂指针）而崩溃。
+    // 总线与其驱动线程由操作系统在进程退出时统一回收。
+
     return &s_instance;
 }
 
 EventBusManager::~EventBusManager()
 {
+    qDebug()<<Q_FUNC_INFO;
+
     clearAllEventBus();
 }
 
@@ -936,6 +942,14 @@ EventBusThreadScope::EventBusThreadScope()
 EventBusThreadScope::~EventBusThreadScope()
 {
     EventBusManager::getInstance()->removeEventBus(_threadId);
+
+}
+
+QES::EventBusManager::EventBusManager() {
+
+    qDebug()<<Q_FUNC_INFO;
+
+
 }
 
 } // namespace QES
