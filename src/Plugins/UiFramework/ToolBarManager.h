@@ -1,6 +1,7 @@
 #ifndef QES_UI_TOOLBARMANAGER_H
 #define QES_UI_TOOLBARMANAGER_H
 
+#include "ActionConsumer.h"
 #include "UiManager.h"
 
 #include <QList>
@@ -24,7 +25,7 @@ class AppWindow;
  * 与菜单共享 ActionManager 中的同一份 QAction；支持四向工具条区域，
  * 同一区域内按 order 用 insertToolBar 稳定插入，全部增量装配。
  */
-class UIFRAME_EXPORT ToolBarManager : public UiManager
+class UIFRAME_EXPORT ToolBarManager : public UiManager, public ActionConsumer
 {
 public:
     explicit ToolBarManager(AppWindow* shell);
@@ -57,10 +58,11 @@ public:
     /// UiManager：删除该 owner 的工具条，并清理其他工具条中该 owner 的引用与分隔符
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
+    /// ActionConsumer：动作从仓库删除时，摘除所有工具条中的对应引用
+    void detachAction(const QString& actionId) Q_DECL_OVERRIDE;
+
 private:
     Q_DISABLE_COPY(ToolBarManager)
-
-    void detachAction(const QString& actionId);
 
     friend class ActionManager;
 

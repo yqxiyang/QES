@@ -16,6 +16,7 @@ DEFINES += QT_DEPRECATED_WARNINGS
 DEFINES += UIFRAME_LIBRARY
 
 SOURCES += \
+    ActionConsumer.cpp \
     ActionManager.cpp \
     CentralListener.cpp \
     CentralManager.cpp \
@@ -31,6 +32,7 @@ SOURCES += \
     WindowManager.cpp
 
 HEADERS += \
+    ActionConsumer.h \
     ActionManager.h \
     CentralListener.h \
     CentralManager.h \

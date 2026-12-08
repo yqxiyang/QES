@@ -1,7 +1,8 @@
 #include "ActionManager.h"
 
-#include "MenuManager.h"
+#include "ActionConsumer.h"
 #include "AppWindow.h"
+#include "MenuManager.h"
 #include "ToolBarManager.h"
 
 #include <QAction>
@@ -94,13 +95,13 @@ bool ActionManager::removeAction(const QString& id)
 
     // 先摘除各区域引用，再销毁动作本体
     if (m_window) {
-        MenuManager* menus = static_cast<MenuManager*>(m_window->manager(QStringLiteral("menu")));
-        if (menus) {
-            menus->detachAction(id);
-        }
-        ToolBarManager* toolBars = static_cast<ToolBarManager*>(m_window->manager(QStringLiteral("toolbar")));
-        if (toolBars) {
-            toolBars->detachAction(id);
+        // 遍历全部 manager，通知实现了 ActionConsumer 的区域摘除引用（开放扩展）
+        const QStringList ids = m_window->managerIds();
+        for (int i = 0; i < ids.size(); ++i) {
+            ActionConsumer* consumer = dynamic_cast<ActionConsumer*>(m_window->manager(ids.at(i)));
+            if (consumer) {
+                consumer->detachAction(id);
+            }
         }
     }
 

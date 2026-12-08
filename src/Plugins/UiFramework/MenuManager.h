@@ -1,6 +1,7 @@
 #ifndef QES_UI_MENUMANAGER_H
 #define QES_UI_MENUMANAGER_H
 
+#include "ActionConsumer.h"
 #include "UiManager.h"
 
 #include <QList>
@@ -29,7 +30,7 @@ class AppWindow;
  *
  * 依赖顺序：先注册动作，再创建菜单，最后挂动作引用。
  */
-class UIFRAME_EXPORT MenuManager : public UiManager
+class UIFRAME_EXPORT MenuManager : public UiManager, public ActionConsumer
 {
 public:
     explicit MenuManager(AppWindow* shell);
@@ -64,11 +65,11 @@ public:
     /// UiManager：删除该 owner 的菜单，并清理其他菜单中该 owner 的引用与分隔符
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
+    /// ActionConsumer：动作从仓库删除时，摘除所有菜单中的对应引用
+    void detachAction(const QString& actionId) Q_DECL_OVERRIDE;
+
 private:
     Q_DISABLE_COPY(MenuManager)
-
-    /// 动作从仓库删除时，摘除所有菜单中的对应引用
-    void detachAction(const QString& actionId);
 
     friend class ActionManager;
 

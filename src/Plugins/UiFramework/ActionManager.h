@@ -12,6 +12,7 @@
 class QAction;
 
 namespace QES {
+namespace tray { class TrayManager; }
 namespace ui {
 
 class AppWindow;
@@ -91,6 +92,7 @@ private:
 
     friend class MenuManager;
     friend class ToolBarManager;
+    friend class QES::tray::TrayManager;
 
     struct Item
     {

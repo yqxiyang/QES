@@ -101,5 +101,5 @@ private:
 
 } // namespace ui
 } // namespace QES
-#define QesApp AppWindow::instance();
+#define QesApp QES::ui::AppWindow::instance();
 #endif // QES_UI_APPWINDOW_H

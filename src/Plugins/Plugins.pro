@@ -10,9 +10,11 @@ SUBDIRS += \
     Plugin2 \
     UiFramework \
     UiDemo \
-    Frameless
+    Frameless \
+    Tray
 
 UiDemo.depends += UiFramework
 Frameless.depends += UiFramework
+Tray.depends += UiFramework
 
 
