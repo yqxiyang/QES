@@ -37,6 +37,9 @@
 
 #define QES_PP_CAT3(a, b, c) QES_PP_CAT(a, QES_PP_CAT(b, c))
 
+#define QES_PP_CAT5(a, b, c, d, e) \
+    QES_PP_CAT(a, QES_PP_CAT(b, QES_PP_CAT(c, QES_PP_CAT(d, e))))
+
 
 /* ============================================================
  * 3. 参数数量计算
@@ -70,6 +73,35 @@
 
 #define QES_PP_COMMA_IF(n) \
     QES_PP_CAT(QES_PP_COMMA_IF_, n)
+
+
+/* ============================================================
+ * 4.1 空参数检测
+ *
+ * QES_PP_IS_EMPTY(...)：__VA_ARGS__ 为空时展开为 1，否则为 0
+ *
+ * 用于 PB(eventName) 这类"无参数事件"的分派。
+ * 注意：NARG 无法区分"空"与"1 个空参数"，必须走这里的探测。
+ * ============================================================ */
+
+// 参数列表含逗号（>=2 个参数）时为 1，单参数/空为 0
+#define QES_PP_HAS_COMMA(...) \
+    QES_PP_EXPAND(QES_PP_ARG_N(__VA_ARGS__, \
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0))
+
+#define QES_PP_TRIGGER_PARENTHESIS(...) ,
+
+#define QES_PP_IS_EMPTY(...) \
+    QES_PP_IS_EMPTY_I( \
+        QES_PP_HAS_COMMA(__VA_ARGS__), \
+        QES_PP_HAS_COMMA(QES_PP_TRIGGER_PARENTHESIS __VA_ARGS__), \
+        QES_PP_HAS_COMMA(__VA_ARGS__ (/*empty*/)), \
+        QES_PP_HAS_COMMA(QES_PP_TRIGGER_PARENTHESIS __VA_ARGS__ (/*empty*/)))
+
+#define QES_PP_IS_EMPTY_I(_0, _1, _2, _3) \
+    QES_PP_HAS_COMMA(QES_PP_CAT5(QES_PP_IS_EMPTY_CASE_, _0, _1, _2, _3))
+
+#define QES_PP_IS_EMPTY_CASE_0001 ,
 
 
 /* ============================================================

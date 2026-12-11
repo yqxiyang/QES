@@ -1,0 +1,6 @@
+{
+    "name" : "DemoTest",
+    "version" : "1.0.0",
+    "description" : "ceshi",
+    "depends" : ["UiFramework"]
+}

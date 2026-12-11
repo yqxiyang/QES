@@ -23,6 +23,7 @@ public:
      */
     QString pluginName() const;
 
+    QString pluginPath() const;
 
     QStringList pluginDepends();
 

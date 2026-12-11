@@ -2,7 +2,7 @@
 #include "PluginLoader.h"
 #include "PluginException.h"
 
-
+#include <EventBus.h>
 
 using namespace  QES;
 
@@ -15,9 +15,20 @@ PluginManager::PluginManager():m_pats("./plugins"){
     //    qDebug()<<Q_FUNC_INFO;
 }
 
+void PluginManager::publisherPluginLoadeAll()
+{
+
+
+
+
+    EventBusManager::getInstance()->dispatchEvent(makeEvent("PluginsLoaded"));
+
+
+
+}
+
 PluginManager::~PluginManager()
 {
-    qDebug()<<Q_FUNC_INFO;
     destroy();
 }
 
@@ -41,6 +52,35 @@ SharedPlgLoader PluginManager::findPiuginLoaderByName(const QString &name)
     return p;
 }
 
+void PluginManager::createAllPlugins()
+{
+
+
+    for (auto plgName : m_loadOrder) {
+
+
+        SharedPlgLoader loader = m_loaders.value(plgName);
+        IPlugin* plugin =  loader->create();
+        if(plugin->isSupported())
+        {
+            plugin->setPluginName(plgName);
+            plugin->setMetaJson(loader->metaData());
+            qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
+            plugin->start();
+
+        }
+        else
+        {
+            loader->unLoad();
+            throw  PluginException(plgName,"插件不能被加载",PluginException::PluginNotSupported);
+        }
+    }
+
+
+    publisherPluginLoadeAll();
+
+}
+
 void PluginManager::loadPlugins()
 {
     scanPluginMetaData();
@@ -61,6 +101,9 @@ void PluginManager::loadPlugins()
         }
     }
 
+
+
+
 }
 
 void PluginManager::scanPluginMetaData()
@@ -73,7 +116,6 @@ void PluginManager::scanPluginMetaData()
         // metaData() 只读取 JSON 元数据，不会加载 DLL
         PluginLoader probe(fullPath);
         QString name = probe.metaData().value(QStringLiteral("name")).toString();
-        qDebug()<<name<<probe.metaData();
         if (name.isEmpty()) {
             name = QFileInfo(fullPath).baseName();
         }
@@ -139,23 +181,9 @@ SharedPlgLoader PluginManager::loadPlugin(const QString &path)
         }
 
         loader->load();
+        m_loaders.insert(plgName,loader);
+        m_loadOrder.append(plgName);
 
-
-        IPlugin* plugin =  loader->create();
-        if(plugin->isSupported())
-        {
-            plugin->setPluginName(plgName);
-            plugin->setMetaJson(loader->metaData());
-            qDebug() << "load success:" << path<<plugin<<loader->pluginName()<<loader->metaData();
-            plugin->start();
-            m_loaders.insert(plgName,loader);
-            m_loadOrder.append(plgName);
-        }
-        else
-        {
-            loader->unLoad();
-            throw  PluginException(plgName,"插件不能被加载",PluginException::PluginNotSupported);
-        }
     } catch (...) {
         m_loading.remove(plgName);
         throw;

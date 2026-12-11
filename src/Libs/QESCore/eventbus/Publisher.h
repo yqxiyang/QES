@@ -91,16 +91,6 @@ private:
         return [target](Subscriber* sub) { return sub == target; };
     }
 
-    template< typename ... Args>
-    std::shared_ptr<EventBase>
-    makeEvent(const std::string& pubName, Args&&... args)
-    {
-        using ParamsTuple = typename WorkVisitor<AnyType,Args...>::ParamsTuple;
-        ParamsTuple params(std::forward<Args>(args)...);
-
-        // 共享所有权：跨线程投递时由各线程的任务各自持有，执行完自动释放
-        return std::make_shared< WorkVisitorEvent<Args...> >(pubName, std::move(params));
-    }
 
     template< typename ... Args>
     AnyType

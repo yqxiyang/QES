@@ -1,0 +1,64 @@
+#ifndef QES_UI_APPWINDOWLISTENER_H
+#define QES_UI_APPWINDOWLISTENER_H
+
+#include "UiFramework_global.h"
+
+#include <QString>
+
+namespace QES {
+namespace ui {
+
+class AppWindow;
+
+/**
+ * @brief 主界面监听器
+ *
+ * 插件不需要继承任何"UI 插件基类"，只要实现本接口并注册到 AppWindow，
+ * 就能在 onWindowReady() 里通过各区域 manager（ActionManager / MenuManager /
+ * ToolBarManager / CentralManager / DockManager / StatusBarManager /
+ * WindowManager）往主界面挂内容；也可以用 AppWindow::addManager() 注册自己
+ * 的 UiManager 子类（托盘、无边框等），无需修改 UiFrameworkPlugin。
+ *
+ * 用法（插件自己的 init() 里）：
+ *   QES::ui::AppWindow::instance()->addListener(myListener);
+ *
+ * @note 注册时如果 AppWindow 已经就绪，会立即回调 onWindowReady()，
+ *       所以插件加载顺序不影响结果。
+ *       插件卸载时调用 AppWindow::removeByOwner(owner) 即可一键回收资源。
+ */
+class UIFRAME_EXPORT AppWindowListener
+{
+public:
+    virtual ~AppWindowListener();
+
+    /// 主界面可用：在这里用 window 的 manager 注册菜单/工具条/面板
+    virtual void onWindowReady(AppWindow& shell) = 0;
+
+    /// 主界面销毁前：清理自己持有的界面资源（默认不做）
+    virtual void onWindowClosing(AppWindow& shell);
+
+    /**
+     * @brief 用户请求关闭主窗口（点 X / Alt+F4）时询问：true 允许，false 否决
+     *
+     * 通用扩展点，默认允许。典型用法：
+     *   - "关闭到托盘"：返回 false，并 window.hide() + 托盘气泡提示；
+     *   - "关闭前确认"：返回 false 弹确认框，用户确认后再调 window.close()。
+     *
+     * @note 插件卸载/进程退出走 AppWindow 析构路径，不经过本回调。
+     *       任一监听器否决则本次关闭被取消；遍历使用快照，允许回调中注销自身。
+     */
+    virtual bool onWindowCloseRequested(AppWindow& shell);
+
+    /// 资源归属名（插件 json name），由 UiExtension 注册时注入；
+    /// 手工 addListener 的可自行 setOwnerName，默认空 = 不随卸载回收
+    void setOwnerName(const QString& owner);
+    QString ownerName() const;
+
+private:
+    QString m_ownerName;
+};
+
+} // namespace ui
+} // namespace QES
+
+#endif // QES_UI_APPWINDOWLISTENER_H

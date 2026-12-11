@@ -222,21 +222,29 @@ T* Singleton<T>::getInstance()
     {                                                                       \
         static const char* event() { return #eventName; }                    \
     };                                                                      \
+    /* 注册逻辑放在外层类的静态成员函数里：嵌套注册器的 ctor 不属于外层   \
+       类的成员函数上下文，在里面写 &method 取成员函数地址会被 Clang 等   \
+       严格前端拒绝（必须显式限定类名）；静态成员函数体内则合法，且仍是   \
+       完整类上下文，可以看到后面才声明的成员函数 */                       \
+    static void QES_METHOD_CONCAT(_qes_on_register_impl_, N)()              \
+    {                                                                       \
+        (QES::MethodRegistry().reg(#eventName, &method), true);             \
+        QES::BusEventRegistry::instance()->add(                             \
+            QES::makeBusEvent(&method, #eventName,                          \
+                              QES::BusEventSubscribe, __FILE__, __LINE__)); \
+        /* 阶段 2：ON 里已经带着类名文本，顺带把所属类补进反射表，         \
+           实现方不写 REG 也能被 Reflection 查到 */                         \
+        QES::fwdetail::Reflection::instance()->add(                         \
+            QES::fwdetail::makeTypeInfoFromMethodText<                      \
+                typename QES::FunctionTraits<                               \
+                    decltype(&method)>::ClassType>(                         \
+                        #method, __FILE__, __LINE__));                      \
+    }                                                                       \
     struct  QES_METHOD_CONCAT(_qes_on_register_, N)                         \
     {                                                                       \
         QES_METHOD_CONCAT(_qes_on_register_, N) ()                          \
             {                                                               \
-            (QES::MethodRegistry().reg(#eventName, &method), true);         \
-            QES::BusEventRegistry::instance()->add(                         \
-                QES::makeBusEvent(&method, #eventName,                      \
-                                  QES::BusEventSubscribe, __FILE__, __LINE__)); \
-            /* 阶段 2：ON 里已经带着类名文本，顺带把所属类补进反射表，     \
-               实现方不写 REG 也能被 Reflection 查到 */                     \
-            QES::fwdetail::Reflection::instance()->add(                    \
-                QES::fwdetail::makeTypeInfoFromMethodText<                 \
-                    typename QES::FunctionTraits<                          \
-                        decltype(&method)>::ClassType>(                    \
-                            #method, __FILE__, __LINE__));                 \
+            QES_METHOD_CONCAT(_qes_on_register_impl_, N)();                 \
             Singleton<QES_METHOD_CONCAT(_qes_on_register_, N)>::_instance;  \
             }                                                               \
      };                                                                       \
@@ -256,6 +264,7 @@ T* Singleton<T>::getInstance()
 //
 //   class MyWidget : public QWidget, public QES::Module {
 //       PB(dataChanged, int, int);
+//       PB(finished);   // 空参数列表：仅通知、不携带数据
 //   };
 //
 // 宏生成四样东西：
@@ -265,7 +274,14 @@ T* Singleton<T>::getInstance()
 //   4. _qes_pub_register_<N>：静态初始化期把"某类发布了某事件"登记进
 //      BusEventRegistry，与 ON 登记一起构成完整的事件清单，供签名自检。
 // =====================================================
-#define PB(eventName, ...) QES_PB_IMPL(eventName, __COUNTER__, __VA_ARGS__)
+#define PB(eventName, ...)                                                  \
+    QES_PP_EXPAND(QES_PP_CAT(QES_PB_SELECT_, QES_PP_IS_EMPTY(__VA_ARGS__))  \
+        (eventName, __COUNTER__, __VA_ARGS__))
+
+#define QES_PB_SELECT_0(eventName, N, ...) QES_PB_IMPL(eventName, N, __VA_ARGS__)
+
+// 空参数列表：post_/invoke_ 均为无参函数
+#define QES_PB_SELECT_1(eventName, N, ...) QES_PB_IMPL_NOARGS(eventName, N)
 
 #define QES_PB_IMPL(eventName, N, ...)                                       \
     struct QES_METHOD_CONCAT(QesPublish_, eventName)                         \
@@ -286,19 +302,46 @@ T* Singleton<T>::getInstance()
         return invokeEvent(#eventName,                                       \
                            QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));   \
     }                                                                        \
+    QES_PB_REGISTER(eventName, N)
+
+// 无参数事件：post_/invoke_ 无参，args 为空 tuple
+#define QES_PB_IMPL_NOARGS(eventName, N)                                     \
+    struct QES_METHOD_CONCAT(QesPublish_, eventName)                         \
+    {                                                                        \
+        using args = std::tuple<>;                                           \
+        static const char* event() { return #eventName; }                    \
+    };                                                                       \
+    void post_##eventName()                                                  \
+    {                                                                        \
+        postEvent(#eventName);                                               \
+    }                                                                        \
+    QES::AnyType invoke_##eventName()                                        \
+    {                                                                        \
+        return invokeEvent(#eventName);                                      \
+    }                                                                        \
+    QES_PB_REGISTER(eventName, N)
+
+// 静态注册器：有参/无参两种 PB 共用
+// 与 ON 同理：&post_##eventName 必须在外层类成员函数体内取地址，
+// 故注册逻辑放在静态成员函数里，嵌套注册器 ctor 只负责调用
+#define QES_PB_REGISTER(eventName, N)                                        \
+    static void QES_METHOD_CONCAT(_qes_pub_register_impl_, N)()              \
+    {                                                                        \
+        QES::BusEventRegistry::instance()->add(                              \
+            QES::makeBusEvent(&post_##eventName, #eventName,                 \
+                              QES::BusEventPublish, __FILE__, __LINE__));    \
+        /* 阶段 2：PB 同样把所属类补进反射表（展示名退回 typeid 名）*/     \
+        QES::fwdetail::Reflection::instance()->add(                          \
+            QES::fwdetail::makeTypeInfoForClass<                             \
+                typename QES::FunctionTraits<                                \
+                    decltype(&post_##eventName)>::ClassType>(                \
+                        __FILE__, __LINE__));                                \
+    }                                                                        \
     struct QES_METHOD_CONCAT(_qes_pub_register_, N)                          \
     {                                                                        \
         QES_METHOD_CONCAT(_qes_pub_register_, N) ()                          \
             {                                                               \
-            QES::BusEventRegistry::instance()->add(                          \
-                QES::makeBusEvent(&post_##eventName, #eventName,             \
-                                  QES::BusEventPublish, __FILE__, __LINE__));\
-            /* 阶段 2：PB 同样把所属类补进反射表（展示名退回 typeid 名）*/ \
-            QES::fwdetail::Reflection::instance()->add(                      \
-                QES::fwdetail::makeTypeInfoForClass<                         \
-                    typename QES::FunctionTraits<                            \
-                        decltype(&post_##eventName)>::ClassType>(            \
-                            __FILE__, __LINE__));                            \
+            QES_METHOD_CONCAT(_qes_pub_register_impl_, N)();                 \
             Singleton<QES_METHOD_CONCAT(_qes_pub_register_, N)>::_instance;  \
             }                                                               \
     };

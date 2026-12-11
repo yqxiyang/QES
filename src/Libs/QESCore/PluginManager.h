@@ -30,6 +30,8 @@ public:
 
 
 
+    void createAllPlugins();
+
 
 
 private:
@@ -39,7 +41,7 @@ private:
     void scanPluginMetaData();
     PluginManager();
 
-
+    void publisherPluginLoadeAll();
 
 
 

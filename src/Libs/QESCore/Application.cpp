@@ -52,6 +52,7 @@ Application::~Application()
 
 int Application::exec()
 {
+    m_plgMager->createAllPlugins();
     return QApplication::exec();
 }
 

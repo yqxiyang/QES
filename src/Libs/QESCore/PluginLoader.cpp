@@ -55,7 +55,6 @@ PluginLoader::PluginLoader(const QString &plgPath)
 
 PluginLoader::~PluginLoader()
 {
-    qDebug()<<Q_FUNC_INFO<<d->m_plgs;
     for (auto v : d->m_plgs) {
         v->closed();
         delete v;
@@ -84,6 +83,11 @@ QJsonObject PluginLoader::metaData() const
 QString PluginLoader::pluginName() const
 {
     return d->m_plgName;
+}
+
+QString PluginLoader::pluginPath() const
+{
+    return d->m_libPath;
 }
 
 QStringList PluginLoader::pluginDepends()

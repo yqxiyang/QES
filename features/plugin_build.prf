@@ -31,12 +31,14 @@ INCLUDEPATH += $$_PRO_FILE_PWD_/api
 #   1. 依赖插件的 api/ 加入 INCLUDEPATH（接口头直接 #include "XxxManager.h"）
 #   2. 链接依赖插件的导入库（plugins/<dep>.lib，-L 已由 LIB_DEST 提供）
 for(dep, DEPENDS) {
-    DEP_API = $$G_PLG/$$dep/api
-    message($$DEP_API)
-    exists($$DEP_API) {
-        INCLUDEPATH += $$DEP_API
-    } else {
-        warning("插件 $$TARGET 依赖的 api 目录不存在: $$DEP_API")
+    DEP_API_GENERAL = $$G_PLG/General/$$dep/api
+    DEP_API_BUSINESS = $$G_PLG/Business/$$dep/api
+    exists($$DEP_API_GENERAL) {
+        INCLUDEPATH += $$DEP_API_GENERAL
+    } else:exists($$DEP_API_BUSINESS) {
+        INCLUDEPATH += $$DEP_API_BUSINESS
+    } else{
+         warning("插件 $$TARGET 依赖的 api 目录不存在: $$DEP_API_GENERAL 或者 $$DEP_API_BUSINESS")
     }
     LIBS += -l$$dep
 }
