@@ -1,7 +1,0 @@
-{
-    "name": "CoreBenchmarkPlugin",
-    "version": "1.0.0",
-    "description": "QESCore cross-DLL benchmark support",
-    "depends": [],
-    "requiresUi": false
-}

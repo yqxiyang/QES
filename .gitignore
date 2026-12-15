@@ -87,3 +87,10 @@ source/generic/ImageProvider/lib/*
 .qmake.conf
 
 bin/
+
+# 插件运行时生成的本地配置
+LowerPCSerailConfig.json
+
+# 本地性能基准程序（不入库）
+src/Apps/CoreBenchmark/
+src/Apps/CoreBenchmarkPlugin/
