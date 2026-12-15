@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <list>
 #include <map>
@@ -47,6 +48,9 @@ public:
     std::list<Subscriber *> find(const std::string & name);
     std::vector<Subscriber *> subscribers() const;
 
+    /// 内部计划构建快照：只共享生命周期控制块。
+    std::vector<std::shared_ptr<detail::SubscriberDispatchState> > dispatchStates() const;
+
     /**
      * @brief 把任务投递到本总线
      * @note 自动驱动模式下任务由总线自己的驱动线程执行；
@@ -70,7 +74,7 @@ public:
 protected:
     std::thread::id        m_threadId; ///< 手动模式下的执行线程（创建线程）
     mutable std::mutex     m_mtx;      ///< 保护 m_subList
-    std::list<Subscriber*> m_subList;  ///< 本线程总线上的订阅者
+    std::list<std::shared_ptr<detail::SubscriberDispatchState> > m_subList;
 };
 
 class EventBase;
@@ -195,6 +199,10 @@ public:
      * @note 发布侧靠它找到跨线程订阅者：只查当前线程的总线会漏掉其它线程的对象。
      */
     std::vector<Subscriber*> allSubscribers() const;
+
+    /// 内部 DispatchPlan 构建输入及拓扑版本。
+    std::vector<std::shared_ptr<detail::SubscriberDispatchState> > allSubscriberStates() const;
+    std::uint64_t subscriberGeneration() const;
 
     /**
      * @brief 全局派发事件（发布入口）

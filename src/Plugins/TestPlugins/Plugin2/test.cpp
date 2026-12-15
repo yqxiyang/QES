@@ -1,6 +1,7 @@
 #include "test.h"
 #include <Plugin.h>
 #include <QThread>
+#include <TinyLog/TinyLog.h>
 Test::Test()
 {
 
@@ -21,7 +22,8 @@ void Test::setText(const QString &txt)
 
 void Test::dataReceived(int c, const QByteArray &d)
 {
-    qDebug()<<Q_FUNC_INFO<<c<<d.toHex(' ');
+        qDebug()<<Q_FUNC_INFO<<c<<d.toHex(' ');
+    TL::logText(d.toHex(' '));
 }
 
 
@@ -38,14 +40,14 @@ TEST2::TEST2() {qDebug()<<Q_FUNC_INFO;
 
         for (int cmd = 0; cmd < 0x100; ++cmd) {
             QByteArray d;
-//            post_sendData(cmd,d);
-//            postEvent("sendData",cmd,d);
+            //            post_sendData(cmd,d);
+            //            postEvent("sendData",cmd,d);
 
-//            this->publishEvent()
+            //            this->publishEvent()
 
 
 
-               QThread::msleep(10);
+            QThread::msleep(10);
         }
 
 

@@ -4,7 +4,8 @@ TEMPLATE = subdirs
 SUBDIRS += \
     UiFramework \
     Frameless \
-    LogPlugin
+    LogPlugin \
+    MultiplexSerialPort
 
 # 与插件 json depends 对应：Frameless / LogPlugin 依赖 UiFramework
 Frameless.depends += UiFramework

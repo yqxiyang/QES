@@ -2,6 +2,7 @@
 #define SUBSCRIBER_H
 #include <QESCore_global.h>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -9,6 +10,10 @@ namespace QES{
 
 class EventBus;
 class Subscriber;
+
+namespace detail {
+class SubscriberDispatchState;
+}
 
 /// 订阅者过滤器：返回 true 表示该订阅者接收本次事件
 typedef std::function<bool(Subscriber*)> SubscriberFilter;
@@ -31,6 +36,17 @@ public:
     Subscriber();
     virtual ~Subscriber();
 
+    /**
+     * @brief 停止接收新事件，并等待已进入的 handler 执行完毕
+     * @note 非平凡派生类的所有者必须在派生类析构开始前调用本函数；
+     *       基类析构中的兜底调用无法保护已经析构的派生类字段。
+     * @warning 禁止在当前对象正在执行的 handler 内销毁或 shutdown 该对象。
+     */
+    void shutdown();
+
+    /// 内部派发入口：共享的是生命周期控制块，不是 Subscriber 所有权。
+    const std::shared_ptr<detail::SubscriberDispatchState>& dispatchState() const;
+
     std::string className();
 
     /**
@@ -47,6 +63,7 @@ public:
 
 private:
     EventBus* m_bus; ///< 构造时登记的总线，决定 handler 的执行线程
+    std::shared_ptr<detail::SubscriberDispatchState> m_dispatchState;
 };
 }
 

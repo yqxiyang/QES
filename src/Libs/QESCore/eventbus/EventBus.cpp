@@ -2,6 +2,7 @@
 #include "Log.h"
 #include "Event.h"
 #include "MethodRegistry.h"
+#include "DispatchLifetime.h"
 #include "EventStatistic.h"
 
 #include <atomic>
@@ -33,7 +34,99 @@ typedef pthread_t NativeThreadHandle;
 
 namespace QES {
 
+namespace detail {
 namespace {
+
+struct DispatchThreadState
+{
+    DispatchThreadState() : epoch(0), depth(0) {}
+
+    std::atomic<std::uint64_t> epoch; // 偶数=空闲，奇数=正在派发
+    std::size_t depth;               // 仅属主线程访问，处理嵌套发布
+};
+
+std::mutex g_activityMtx;
+std::condition_variable g_activityCv;
+std::vector<DispatchThreadState*> g_activityStates;
+
+DispatchThreadState* currentDispatchThreadState()
+{
+    // 状态在进程内保留：注册表不会在线程退出后留下悬垂指针。
+    static thread_local DispatchThreadState* state = nullptr;
+    if (!state) {
+        state = new DispatchThreadState();
+        std::lock_guard<std::mutex> lock(g_activityMtx);
+        g_activityStates.push_back(state);
+    }
+    return state;
+}
+
+} // namespace
+
+void enterDispatchActivity()
+{
+    DispatchThreadState* state = currentDispatchThreadState();
+    if (state->depth++ == 0) {
+        state->epoch.fetch_add(1, std::memory_order_acq_rel);
+    }
+}
+
+void leaveDispatchActivity()
+{
+    DispatchThreadState* state = currentDispatchThreadState();
+    if (--state->depth == 0) {
+        state->epoch.fetch_add(1, std::memory_order_acq_rel);
+        // notify_all 开销很小（没有等待者时几乎为空操作），保留以保证正确性。
+        // 若要进一步优化可加 pendingWaiters 标记，但当前先保持简单。
+        std::lock_guard<std::mutex> lock(g_activityMtx);
+        g_activityCv.notify_all();
+    }
+}
+
+void waitForDispatchQuiescence()
+{
+    std::vector<DispatchThreadState*> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_activityMtx);
+        snapshot = g_activityStates;
+    }
+
+    for (std::size_t i = 0; i < snapshot.size(); ++i) {
+        DispatchThreadState* state = snapshot[i];
+        const std::uint64_t entered = state->epoch.load(std::memory_order_acquire);
+        if ((entered & 1) == 0) {
+            continue; // 关闭前不在派发中；之后进入者会看到 accepting=false
+        }
+
+        std::unique_lock<std::mutex> lock(g_activityMtx);
+        g_activityCv.wait(lock, [state, entered]() {
+            // 只等待旧纪元结束；新纪元的派发不阻塞本次关闭。
+            return state->epoch.load(std::memory_order_acquire) != entered;
+        });
+    }
+}
+
+} // namespace detail
+
+namespace {
+
+// 以下类型在匿名 namespace 开头，因为 CppEventBus/QtEventBus 的成员函数
+// 实现在前面就用到了 DispatchActivityLease。
+typedef std::shared_ptr<detail::HandlerSlot> HandlerSlotPtr;
+typedef std::shared_ptr<detail::SubscriberDispatchState> SubscriberStatePtr;
+
+class DispatchActivityLease
+{
+public:
+    DispatchActivityLease() { detail::enterDispatchActivity(); }
+    ~DispatchActivityLease() { detail::leaveDispatchActivity(); }
+
+private:
+    DispatchActivityLease(const DispatchActivityLease&) = delete;
+    DispatchActivityLease& operator=(const DispatchActivityLease&) = delete;
+};
+
+std::atomic<std::uint64_t> g_subscriberGeneration(1);
 
 //////////////////////////////////////////////////////////////////////////
 // class Thread
@@ -314,6 +407,9 @@ int CppEventBus::processEvents()
         local.swap(m_tasks);
     }
 
+    // 整个 batch 共享一个 DispatchActivityLease：内部每个 task 的小 Lease
+    // 只增减 depth，不触发 epoch 更新/notify_all（因为 depth > 0）。
+    DispatchActivityLease activity;
     for (std::size_t i = 0; i < local.size(); ++i) {
         local[i]();
     }
@@ -323,7 +419,7 @@ int CppEventBus::processEvents()
 void CppEventBus::exec()
 {
     while (true) {
-        Task task;
+        std::deque<Task> local;
 
         {
             std::unique_lock<std::mutex> lock(m_taskMtx);
@@ -331,11 +427,14 @@ void CppEventBus::exec()
             if (m_quit && m_tasks.empty()) {
                 return;
             }
-            task = m_tasks.front();
-            m_tasks.pop_front();
+            local.swap(m_tasks);
         }
 
-        task();
+        // 同样把一批 task 包在一个大 Lease 里，避免每个 task 各自触发 epoch 更新。
+        DispatchActivityLease activity;
+        for (std::size_t i = 0; i < local.size(); ++i) {
+            local[i]();
+        }
     }
 }
 
@@ -436,6 +535,8 @@ int QtEventBus::processEvents()
         local.swap(m_tasks);
     }
 
+    // 同 CppEventBus：整批共享一个 DispatchActivityLease。
+    DispatchActivityLease activity;
     for (std::size_t i = 0; i < local.size(); ++i) {
         local[i]();
     }
@@ -516,18 +617,141 @@ double elapsedMicros(const std::chrono::steady_clock::time_point &begin)
                std::chrono::steady_clock::now() - begin).count();
 }
 
+struct DispatchPlan
+{
+    struct Receiver
+    {
+        SubscriberStatePtr state;
+        EventBus* target;
+        std::thread::id affinity;
+        std::vector<HandlerSlotPtr> handlers;
+    };
+
+    DispatchPlan()
+        : handlerVersion(0)
+        , subscriberVersion(0)
+        , noHandlers(true)
+    {
+    }
+
+    std::uint64_t handlerVersion;
+    std::uint64_t subscriberVersion;
+    bool noHandlers;
+    std::vector<HandlerSlotPtr> staticHandlers;
+    std::vector<Receiver> receivers;
+};
+
+struct DispatchPlanCacheEntry
+{
+    std::uint64_t handlerVersion = 0;
+    std::uint64_t subscriberVersion = 0;
+    std::shared_ptr<DispatchPlan> plan;
+};
+
+std::shared_ptr<DispatchPlan> buildDispatchPlan(RouteId routeId)
+{
+    FuncRegistry* registry = FuncRegistry::instance();
+    EventBusManager* manager = EventBusManager::getInstance();
+
+    // 任一侧拓扑在构建期间变化就重做，避免把半新半旧的匹配关系装入缓存。
+    for (;;) {
+        const std::uint64_t handlerBefore = registry->handlerGeneration();
+        const std::uint64_t subscriberBefore = manager->subscriberGeneration();
+        const std::vector<HandlerSlotPtr> handlerSnapshot = registry->handlerSlots(routeId);
+        const std::vector<SubscriberStatePtr> states = manager->allSubscriberStates();
+
+        std::shared_ptr<DispatchPlan> plan = std::make_shared<DispatchPlan>();
+        plan->noHandlers = handlerSnapshot.empty();
+
+        std::vector<HandlerSlotPtr> memberHandlers;
+        for (std::size_t i = 0; i < handlerSnapshot.size(); ++i) {
+            HandlerBase* handler = handlerSnapshot[i]->acquireDispatch();
+            if (!handler) {
+                continue;
+            }
+            if (handler->isMember()) {
+                memberHandlers.push_back(handlerSnapshot[i]);
+            } else {
+                plan->staticHandlers.push_back(handlerSnapshot[i]);
+            }
+        }
+
+        for (std::size_t i = 0; i < states.size(); ++i) {
+            Subscriber* subscriber = states[i]->acquireDispatch();
+            if (!subscriber) {
+                continue;
+            }
+
+            DispatchPlan::Receiver receiver;
+            receiver.state = states[i];
+            receiver.target = subscriber->bus();
+            receiver.affinity = subscriber->affinity();
+
+            for (std::size_t h = 0; h < memberHandlers.size(); ++h) {
+                HandlerBase* handler = memberHandlers[h]->acquireDispatch();
+                if (handler && handler->accepts(subscriber)) {
+                    receiver.handlers.push_back(memberHandlers[h]);
+                }
+            }
+
+            if (!receiver.handlers.empty()) {
+                plan->receivers.push_back(receiver);
+            }
+        }
+
+        const std::uint64_t handlerAfter = registry->handlerGeneration();
+        const std::uint64_t subscriberAfter = manager->subscriberGeneration();
+        plan->handlerVersion = handlerAfter;
+        plan->subscriberVersion = subscriberAfter;
+        if (handlerBefore == handlerAfter && subscriberBefore == subscriberAfter) {
+            return plan;
+        }
+    }
+}
+
+std::shared_ptr<DispatchPlan> dispatchPlanFor(const std::shared_ptr<EventBase>& event)
+{
+    RouteId routeId = event->routeId();
+    if (routeId == 0) {
+        // 未知动态路由只做查找，不做负缓存；晚注册后仍可命中。
+        routeId = RouteRegistry::instance()->find(event->key()).id;
+    }
+
+    if (routeId == 0) {
+        return std::make_shared<DispatchPlan>();
+    }
+
+    static thread_local std::map<RouteId, DispatchPlanCacheEntry> cache;
+    DispatchPlanCacheEntry& entry = cache[routeId];
+    const std::uint64_t handlerVersion = FuncRegistry::instance()->handlerGeneration();
+    const std::uint64_t subscriberVersion = EventBusManager::getInstance()->subscriberGeneration();
+    if (!entry.plan
+        || entry.handlerVersion != handlerVersion
+        || entry.subscriberVersion != subscriberVersion) {
+        entry.plan = buildDispatchPlan(routeId);
+        entry.handlerVersion = entry.plan->handlerVersion;
+        entry.subscriberVersion = entry.plan->subscriberVersion;
+    }
+    return entry.plan;
+}
+
 /**
  * @brief 安全调用：单个处理器抛异常不影响其余订阅者，同时记入统计
  *
  * @param where 调用位置标识（static / same-thread / cross-thread），仅用于日志
  */
 AnyType safeInvoke(const std::shared_ptr<EventBase> &event,
-                   HandlerBase *handler,
+                   const HandlerSlotPtr &slot,
                    Subscriber *subscriber,
                    const char *where)
 {
     EventStatistic* statistic = EventStatistic::instance();
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    HandlerBase* handler = slot->acquireDispatch();
+    if (!handler) {
+        statistic->recordDropped(event->eventName());
+        return AnyType();
+    }
 
     try {
         const AnyType value = event->invoke(handler, subscriber);
@@ -564,73 +788,75 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
     if (!event) {
         return result;
     }
+    const DispatchActivityLease activity;
 
-    // 取该路由键下的全部处理器快照（同名不同参已被键区分开）
-    const std::vector<HandlerBase*> handlers = FuncRegistry::instance()->find(event->key());
-    if (handlers.empty()) {
+    // 缓存命中时不再复制 handler、聚合 allSubscribers 或重复 S×H accepts。
+    const std::shared_ptr<DispatchPlan> plan = dispatchPlanFor(event);
+    if (plan->noHandlers) {
         EventStatistic::instance()->recordDropped(event->eventName());
         QES_LOGW("no handler registered for %s", event->eventName().c_str());
         return result;
     }
 
-    // ① 静态 / 全局处理器：没有对象归属，就在调用线程直接执行一次
-    for (std::size_t i = 0; i < handlers.size(); ++i) {
-        HandlerBase* handler = handlers[i];
-        if (!handler || handler->isMember()) {
-            continue;
-        }
-
-        AnyType value = safeInvoke(event, handler, 0, "static");
+    // ① 静态 / 全局处理器：没有对象归属，就在调用线程直接执行一次。
+    for (std::size_t i = 0; i < plan->staticHandlers.size(); ++i) {
+        AnyType value = safeInvoke(event, plan->staticHandlers[i], 0, "static");
         if (result.isEmpty() && !value.isEmpty()) {
             result = value;
         }
     }
 
-    // ② 实例处理器：先按接收者类型过滤，再按亲和性决定执行线程
-    EventBusManager* manager = EventBusManager::getInstance();
+    // ② 实例处理器：计划只缓存类型匹配；过滤器和生命周期每次派发复核。
     const std::thread::id self = std::this_thread::get_id();
-    const std::vector<Subscriber*> subs = manager->allSubscribers();
-
-    for (std::size_t s = 0; s < subs.size(); ++s) {
-        Subscriber* sub = subs[s];
-
-        // 定向派发：只送给过滤器认可的订阅者
-        if (!sub || (filter && !filter(sub))) {
+    for (std::size_t r = 0; r < plan->receivers.size(); ++r) {
+        const DispatchPlan::Receiver& receiver = plan->receivers[r];
+        // acquireDispatch() 内部已检查 accepting，无需单独调 isAccepting()。
+        Subscriber* subscriber = receiver.state->acquireDispatch();
+        if (!subscriber) {
             continue;
         }
 
-        for (std::size_t hIndex = 0; hIndex < handlers.size(); ++hIndex) {
-            HandlerBase* handler = handlers[hIndex];
-            if (!handler || !handler->isMember() || !handler->accepts(sub)) {
+        if (receiver.affinity == self) {
+            if (filter && !filter(subscriber)) {
                 continue;
             }
 
-            // 同线程：就地调用，绝不等待（这是 request 不自锁的关键）
-            if (sub->affinity() == self) {
-                AnyType value = safeInvoke(event, handler, sub, "same-thread");
+            // 同线程：就地调用，绝不等待（request 不自锁的关键）。
+            for (std::size_t h = 0; h < receiver.handlers.size(); ++h) {
+                AnyType value = safeInvoke(event, receiver.handlers[h],
+                                           subscriber, "same-thread");
                 if (result.isEmpty() && !value.isEmpty()) {
                     result = value;
                 }
-                continue;
             }
+            continue;
+        }
 
-            // 跨线程：投递到订阅者所属的总线。
-            // 总线默认自带驱动线程，投进去就有线程消费，不需要调用方操心
-            EventBus* target = sub->bus();
-            if (!target) {
-                EventStatistic::instance()->recordDropped(event->eventName());
-                QES_LOGW("subscriber has no bus, event dropped: %s",
-                         event->eventName().c_str());
-                continue;
-            }
+        // 跨线程路径：直接复用循环开头已校验过的 subscriber，无需重复 acquireDispatch。
+        if (filter && !filter(subscriber)) {
+            continue;
+        }
 
+        EventBus* target = receiver.target;
+        if (!target) {
+            EventStatistic::instance()->recordDropped(event->eventName());
+            QES_LOGW("subscriber has no bus, event dropped: %s",
+                     event->eventName().c_str());
+            continue;
+        }
+
+        for (std::size_t h = 0; h < receiver.handlers.size(); ++h) {
+            const HandlerSlotPtr handler = receiver.handlers[h];
             if (sync) {
                 sync->addPending();
             }
 
-            target->post([target, sub, handler, event, sync]() {
-                // 排队期间订阅者可能已析构，出队后复核一次
-                if (!target->containsSubObject(sub)) {
+            const SubscriberStatePtr state = receiver.state;
+            target->post([state, handler, event, sync]() {
+                const DispatchActivityLease activity;
+                // 排队期间可能 shutdown：出队后复核 accepting，执行期由 epoch 保护。
+                Subscriber* subscriber = state->acquireDispatch();
+                if (!subscriber) {
                     EventStatistic::instance()->recordDropped(event->eventName());
                     if (sync) {
                         sync->complete(AnyType());
@@ -638,7 +864,7 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
                     return;
                 }
 
-                AnyType value = safeInvoke(event, handler, sub, "cross-thread");
+                AnyType value = safeInvoke(event, handler, subscriber, "cross-thread");
                 if (sync) {
                     sync->complete(value);
                 }
@@ -689,22 +915,39 @@ void EventBus::addSubObject(Subscriber *subScriber)
     QES_LOGD("add subscriber %p on thread %llu", subScriber,
              static_cast<unsigned long long>(std::hash<std::thread::id>()(std::this_thread::get_id())));
 
-    std::lock_guard<std::mutex> lock(m_mtx);
-    m_subList.push_back(subScriber);
+    {
+        std::lock_guard<std::mutex> lock(m_mtx);
+        m_subList.push_back(subScriber->dispatchState());
+    }
+    g_subscriberGeneration.fetch_add(1, std::memory_order_release);
 }
 
 void EventBus::removeSubObject(Subscriber *subScriber)
 {
-    std::lock_guard<std::mutex> lock(m_mtx);
-    m_subList.remove(subScriber);
+    bool removed = false;
+    {
+        std::lock_guard<std::mutex> lock(m_mtx);
+        for (std::list<SubscriberStatePtr>::iterator iter = m_subList.begin();
+             iter != m_subList.end();) {
+            if ((*iter)->identity() == subScriber) {
+                iter = m_subList.erase(iter);
+                removed = true;
+            } else {
+                ++iter;
+            }
+        }
+    }
+    if (removed) {
+        g_subscriberGeneration.fetch_add(1, std::memory_order_release);
+    }
 }
 
 bool EventBus::containsSubObject(Subscriber *subScriber) const
 {
     std::lock_guard<std::mutex> lock(m_mtx);
-    for (std::list<Subscriber*>::const_iterator iter = m_subList.begin();
+    for (std::list<SubscriberStatePtr>::const_iterator iter = m_subList.begin();
          iter != m_subList.end(); ++iter) {
-        if (*iter == subScriber) {
+        if ((*iter)->identity() == subScriber) {
             return true;
         }
     }
@@ -713,19 +956,32 @@ bool EventBus::containsSubObject(Subscriber *subScriber) const
 
 std::vector<Subscriber *> EventBus::subscribers() const
 {
+    const std::vector<SubscriberStatePtr> states = dispatchStates();
+    std::vector<Subscriber*> result;
+    result.reserve(states.size());
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        detail::SubscriberDispatchState::Lease subscriber = states[i]->acquire();
+        if (subscriber) {
+            result.push_back(subscriber.get());
+        }
+    }
+    return result;
+}
+
+std::vector<SubscriberStatePtr> EventBus::dispatchStates() const
+{
     std::lock_guard<std::mutex> lock(m_mtx);
-    return std::vector<Subscriber*>(m_subList.begin(), m_subList.end());
+    return std::vector<SubscriberStatePtr>(m_subList.begin(), m_subList.end());
 }
 
 std::list< Subscriber *> EventBus::find(const std::string &name)
 {
-    std::list<Subscriber *> result;
-
-    std::lock_guard<std::mutex> lock(m_mtx);
-    for (std::list<Subscriber*>::const_iterator iter = m_subList.begin();
-         iter != m_subList.end(); ++iter) {
-        if (name == (*iter)->className()) {
-            result.push_back(*iter);
+    std::list<Subscriber*> result;
+    const std::vector<SubscriberStatePtr> states = dispatchStates();
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        detail::SubscriberDispatchState::Lease subscriber = states[i]->acquire();
+        if (subscriber && name == subscriber->className()) {
+            result.push_back(subscriber.get());
         }
     }
     return result;
@@ -883,6 +1139,31 @@ std::vector<Subscriber*> EventBusManager::allSubscribers() const
         result.insert(result.end(), one.begin(), one.end());
     }
     return result;
+}
+
+std::vector<SubscriberStatePtr> EventBusManager::allSubscriberStates() const
+{
+    std::vector<EventBus*> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        snapshot.reserve(_buses.size());
+        for (std::map<std::thread::id, std::unique_ptr<EventBus> >::const_iterator iter = _buses.begin();
+             iter != _buses.end(); ++iter) {
+            snapshot.push_back(iter->second.get());
+        }
+    }
+
+    std::vector<SubscriberStatePtr> result;
+    for (std::size_t i = 0; i < snapshot.size(); ++i) {
+        const std::vector<SubscriberStatePtr> one = snapshot[i]->dispatchStates();
+        result.insert(result.end(), one.begin(), one.end());
+    }
+    return result;
+}
+
+std::uint64_t EventBusManager::subscriberGeneration() const
+{
+    return g_subscriberGeneration.load(std::memory_order_acquire);
 }
 
 AnyType EventBusManager::dispatchEvent(std::shared_ptr<EventBase> event,

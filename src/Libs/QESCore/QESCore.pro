@@ -43,6 +43,7 @@ SOURCES += \
     ClassLoader.cpp \
     eventbus/Event.cpp \
     eventbus/EventBus.cpp \
+    eventbus/RouteKey.cpp \
     eventbus/MethodRegistry.cpp \
     eventbus/Module.cpp \
     PluginException.cpp \
@@ -65,6 +66,7 @@ unix {
 
 HEADERS += \
     eventbus/EventBus.h \
+    eventbus/DispatchLifetime.h \
     Log.h \
     ClassLoader.h \
     PluginException.h \

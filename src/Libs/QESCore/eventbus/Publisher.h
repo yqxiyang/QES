@@ -23,6 +23,11 @@ public:
         publishEvent(pubName, std::forward<Args>(args)...);
     }
 
+    template< typename ... Args>
+    void postEvent(const RouteToken& route, Args&&... args){
+        postEvent(makeEvent(route, std::forward<Args>(args)...));
+    }
+
     /**
      * @brief 发布并取返回值（同步语义）
      *
@@ -36,6 +41,12 @@ public:
     template<typename ... Args>
     AnyType invokeEvent(const std::string& pubName, Args&&... args){
        return requestEventImpl(makeEvent(pubName, std::forward<Args>(args)...),
+                               std::chrono::milliseconds(0), SubscriberFilter());
+    }
+
+    template<typename ... Args>
+    AnyType invokeEvent(const RouteToken& route, Args&&... args){
+       return requestEventImpl(makeEvent(route, std::forward<Args>(args)...),
                                std::chrono::milliseconds(0), SubscriberFilter());
     }
 

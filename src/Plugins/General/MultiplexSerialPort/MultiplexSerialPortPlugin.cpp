@@ -12,7 +12,7 @@ void MultiplexSerialPortPlugin::init()
 {
     if(!QFile::exists(SerailConfigPath))
     {
-        QFile file(":/config/LowerPCSerailConfig.json");
+        QFile file(":/LowerPCSerailConfig.json");
 
         // 拷贝资源文件到外部路径
         bool ok = file.copy(SerailConfigPath);

@@ -4,7 +4,7 @@ TEMPLATE = lib
 CONFIG += plugin
 
 CONFIG += c++11
-
+LIBS += -lTinyLog
 # The following define makes your compiler emit warnings if you use
 # any Qt feature that has been marked deprecated (the exact warnings
 # depend on your compiler). Please consult the documentation of the
@@ -31,3 +31,5 @@ unix {
     target.path = $$[QT_INSTALL_PLUGINS]/generic
 }
 !isEmpty(target.path): INSTALLS += target
+
+

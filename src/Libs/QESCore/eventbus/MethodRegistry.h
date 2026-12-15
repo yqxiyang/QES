@@ -9,14 +9,20 @@
 #include "BusEvent.h"
 #include "Reflection.h"
 #include "ClassRegistry.h"
+#include <atomic>
 #include <string>
-#include <map>
 #include <vector>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <mutex>
 #include "QES_PP.h"
 namespace QES {
 struct HandlerBase;
+
+namespace detail {
+class HandlerSlot;
+}
 
 
 
@@ -28,10 +34,16 @@ struct QESCORE_EXPORT FuncRegistry
     static FuncRegistry *instance();
 
     // 注册接口：同一个路由键允许多个处理器（同名不同参不会互相覆盖）
+    void add(const RouteToken& token, HandlerBase* pWrapper);
     void add(const RouteKey& key, HandlerBase* pWrapper);
 
-    // 取该路由键下的全部处理器快照（出锁后使用，调用期间可安全增删）
+    // 数字路由用于发布热路径；RouteKey 入口保留给动态调用与诊断。
+    std::vector<HandlerBase*> find(RouteId routeId) const;
     std::vector<HandlerBase*> find(const RouteKey& key) const;
+
+    /// 内部派发快照：共享控制块，handler 本体由 HandlerSlot 独立关闭。
+    std::vector<std::shared_ptr<detail::HandlerSlot> > handlerSlots(RouteId routeId) const;
+    std::uint64_t handlerGeneration() const;
 
     // 按事件名取全部处理器：同名的不同参数签名会一起返回，用于日志与自检
     std::vector<HandlerBase*> findByName(const std::string& name) const;
@@ -61,9 +73,16 @@ struct QESCORE_EXPORT FuncRegistry
     void clear();
 
 private:
-    FuncRegistry() = default;
-    std::map<RouteKey, std::vector<HandlerBase*> > table;
+    struct HandlerBucket
+    {
+        RouteKey key;
+        std::vector<std::shared_ptr<detail::HandlerSlot> > handlers;
+    };
+
+    FuncRegistry() : generation(1) {}
+    std::vector<HandlerBucket> table;
     mutable std::mutex mtx;
+    std::atomic<std::uint64_t> generation;
     FuncRegistry(const FuncRegistry&) = delete;
     FuncRegistry& operator=(const FuncRegistry&) = delete;
 };
@@ -92,8 +111,8 @@ public:
             method,
             std::integral_constant<bool, Traits::isMember>());
 
-        // 键里带上参数签名：同名不同参的事件互不干扰
-        FuncRegistry::instance()->add(RouteKey::make<ArgsTuple>(name), reg);
+        // 与 PB 共用进程内 RouteId，签名仍按 decay 后的 tuple 生成。
+        FuncRegistry::instance()->add(makeRouteToken<ArgsTuple>(name), reg);
         return reg;
     }
 
@@ -288,18 +307,25 @@ T* Singleton<T>::getInstance()
     {                                                                        \
         using args = std::tuple<__VA_ARGS__>;                                \
         static const char* event() { return #eventName; }                    \
+        static const QES::RouteToken& route()                                \
+        {                                                                    \
+            static const QES::RouteToken value =                             \
+                QES::makeRouteToken<args>(#eventName);                       \
+            return value;                                                    \
+        }                                                                    \
     };                                                                       \
     void post_##eventName(                                                   \
         QES_PP_FOR_EACH_I(QES_PB_PARAM, _, __VA_ARGS__)                      \
     )                                                                        \
     {                                                                        \
-        postEvent(#eventName, QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));\
+        postEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route(),        \
+                  QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));            \
     }                                                                        \
     QES::AnyType invoke_##eventName(                                         \
         QES_PP_FOR_EACH_I(QES_PB_PARAM, _, __VA_ARGS__)                      \
     )                                                                        \
     {                                                                        \
-        return invokeEvent(#eventName,                                       \
+        return invokeEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route(),\
                            QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));   \
     }                                                                        \
     QES_PB_REGISTER(eventName, N)
@@ -310,14 +336,20 @@ T* Singleton<T>::getInstance()
     {                                                                        \
         using args = std::tuple<>;                                           \
         static const char* event() { return #eventName; }                    \
+        static const QES::RouteToken& route()                                \
+        {                                                                    \
+            static const QES::RouteToken value =                             \
+                QES::makeRouteToken<args>(#eventName);                       \
+            return value;                                                    \
+        }                                                                    \
     };                                                                       \
     void post_##eventName()                                                  \
     {                                                                        \
-        postEvent(#eventName);                                               \
+        postEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route());       \
     }                                                                        \
     QES::AnyType invoke_##eventName()                                        \
     {                                                                        \
-        return invokeEvent(#eventName);                                      \
+        return invokeEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route());\
     }                                                                        \
     QES_PB_REGISTER(eventName, N)
 

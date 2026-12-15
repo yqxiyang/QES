@@ -11,6 +11,7 @@ MultiplexSerialPortBridge::MultiplexSerialPortBridge(QObject *parent) : QObject(
     connect(MultiplexSerialPort::getInstance(),&MultiplexSerialPort::sig_dataReceived,this,[this](int c,QByteArray d){
 
             post_dataReceived(c,d);
+
 //            qDebug()<<Q_FUNC_INFO<<c<<d;
 
         },Qt::DirectConnection);

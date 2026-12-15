@@ -1,11 +1,13 @@
 #include "Subscriber.h"
 #include "EventBus.h"
+#include "DispatchLifetime.h"
 #include "Log.h"
 
 using namespace QES;
 
 Subscriber::Subscriber()
     : m_bus(EventBusManager::getCurrentEventBus())
+    , m_dispatchState(std::make_shared<detail::SubscriberDispatchState>(this))
 {
     // 本线程没有总线时，管理器会顺带创建并驱动它，使用方无需操心
     m_bus->addSubObject(this);
@@ -13,11 +15,24 @@ Subscriber::Subscriber()
 
 Subscriber::~Subscriber()
 {
-    // 从所有线程的总线里摘除，避免总线继续持有即将失效的指针
-    EventBusManager::getInstance()->forEachEventBus(
-        [this](EventBus* bus) { bus->removeSubObject(this); });
+    shutdown();
+    if (m_bus) {
+        m_bus->removeSubObject(this);
+    }
 
     QES_LOGD("destroy subscriber %p", static_cast<void*>(this));
+}
+
+void Subscriber::shutdown()
+{
+    if (m_dispatchState) {
+        m_dispatchState->closeAndWait();
+    }
+}
+
+const std::shared_ptr<detail::SubscriberDispatchState>& Subscriber::dispatchState() const
+{
+    return m_dispatchState;
 }
 
 std::string Subscriber::className()

@@ -1,7 +1,11 @@
 TEMPLATE = subdirs
 
 
-SUBDIRS += App\
+SUBDIRS += App \
+    CoreBenchmark \
+    CoreBenchmarkPlugin
+
+CoreBenchmark.depends += CoreBenchmarkPlugin
 #    Launcher
 
 
