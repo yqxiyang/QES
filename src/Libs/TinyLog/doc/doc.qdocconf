@@ -78,8 +78,8 @@ qhp.extraFiles +=   style/offline.css \
                     images/bullet_dn.png \
                     images/bullet_sq.png \
                     images/bgrContent.png \
-					images/breadcrumb.png \
-					images/arrow_bc.png \
+                    images/breadcrumb.png \
+                    images/arrow_bc.png \
                     images/arrow.png
 					
 # Html文件
