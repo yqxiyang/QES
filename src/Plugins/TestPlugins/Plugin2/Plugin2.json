@@ -1,0 +1,6 @@
+{
+    "name" : "Plugin2",
+    "version" : "1.0.0",
+    "description" : "通用插件示例",
+    "depends" : []
+}

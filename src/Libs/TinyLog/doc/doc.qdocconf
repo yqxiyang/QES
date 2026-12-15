@@ -1,0 +1,120 @@
+#include(compat.qdocconf)
+
+# 文件信息
+project 	= TinyLogModule
+description = TinyLog动态库
+version 	= 1.0.0.0
+
+outputdir   	= html
+
+outputencoding 	= UTF-8
+sourceencoding 	= UTF-8
+naturallanguage = zh-Hans
+
+syntaxhighlighting = true
+
+# qhp文件配置
+qhp.projects 			= TinyLogModule
+
+qhp.TinyLogModule.file			= TinyLogModule.qhp
+qhp.TinyLogModule.namespace		= TinyLogModule
+qhp.TinyLogModule.virtualFolder = TinyLogModule
+qhp.TinyLogModule.indexTitle 	= TinyLogModule
+qhp.TinyLogModule.indexRoot 	= 
+
+qhp.TinyLogModule.filterAttributes	= TinyLogModule
+
+qhp.TinyLogModule.subprojects	= classes
+qhp.TinyLogModule.subprojects.classes.title = C++ Classes
+qhp.TinyLogModule.subprojects.classes.indexTitle = TinyLog C++ Classes
+qhp.TinyLogModule.subprojects.classes.selectors = class fake:headerfile
+qhp.TinyLogModule.subprojects.classes.sortPages = true
+
+qhp.extraFiles += style/offline.css
+
+navigation.landingpage 		= "TinyLog Library"
+navigation.cppclassespage 	= "TinyLog C++ Classes"
+
+# 源文件信息
+
+# 过滤宏，否则无法处理导出的函数
+Cpp.ignoretokens += TINYLOG_LIBRARY \
+					TINYLOGSHARED_EXPORT
+Cpp.ignoredirectives += 
+				
+
+# 添加共用头文件信息
+headerdirs  += ../ \
+				../../../include/Log
+sourcedirs  += ../
+exampledirs += ../
+imagedirs   += ./images \
+			   ./template/images/used-in-examples
+
+examples.fileextensions = "*.cpp *.h *.js *.xq *.svg *.xml *.ui *.qhp *.qhcp *.qml *.css"
+examples.imageextensions = "*.png *.jpg *.gif"
+
+headers.fileextensions  = "*.ch *.h *.h++ *.hh *.hpp *.hxx"
+sources.fileextensions  = "*.c++ *.cc *.cpp *.cxx *.mm *.qml *.qdoc"
+
+HTML.extraimages += template/images/ico_out.png \
+                    template/images/ico_note.png \
+                    template/images/ico_note_attention.png \
+                    template/images/btn_prev.png \
+                    template/images/btn_next.png \
+                    template/images/bullet_dn.png \
+                    template/images/bullet_sq.png \
+                    template/images/bgrContent.png \
+					template/images/breadcrumb.png \
+					template/images/arrow_bc.png \
+					template/images/arrow.png
+
+qhp.extraFiles +=   style/offline.css \
+                    images/ico_out.png \
+                    images/ico_note.png \
+                    images/ico_note_attention.png \
+                    images/btn_prev.png \
+                    images/btn_next.png \
+                    images/bullet_dn.png \
+                    images/bullet_sq.png \
+                    images/bgrContent.png \
+                    images/breadcrumb.png \
+                    images/arrow_bc.png \
+                    images/arrow.png
+					
+# Html文件
+HTML.nonavigationbar 	= "false"
+HTML.stylesheets		= ./template/style/offline.css
+HTML.headerstyles 		= \
+    "  <link rel=\"stylesheet\" type=\"text/css\" href=\"style/offline.css\" />\n"
+	
+HTML.endheader = \
+    "</head>\n"
+
+HTML.postheader = \
+    "<body>\n" \
+    "<div class=\"header\" id=\"qtdocheader\">\n"\
+    "    <div class=\"main\">\n" \
+    "    <div class=\"main-rounded\">\n" \
+    "        <div class=\"navigationbar\">\n"\
+    "        <ul>\n"\
+
+HTML.postpostheader = \
+    "    </ul>\n"\
+    "    </div>\n" \
+    "</div>\n" \
+    "<div class=\"content\">\n" \
+    "<div class=\"line\">\n" \
+    "<div class=\"content mainContent\">\n" \
+	
+HTML.footer = \
+	"        </div>\n" \
+	"       </div>\n" \
+	"   </div>\n" \
+	"   </div>\n" \
+	"</div>\n" \
+	"<div class=\"footer\">\n" \
+	"   <p>\n" \
+	"   用于TinyLog日志库的帮助文档。<br>" \
+	"   基于QDoc及Qt Help Framework完成的代码帮助手册。 </p>\n" \
+	"</div>\n" \

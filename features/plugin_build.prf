@@ -3,6 +3,9 @@
 # plugin_build.prf — 插件构建配置
 # 包含 common_base.prf，提供插件专有逻辑
 # ======================================================
+
+G_PLG     = $$G_SOURCCE_ROOT/src/Plugins
+
 CONFIG(debug, debug|release) {
     DEFINES += DEBUG
     MODE = debug
@@ -16,6 +19,30 @@ CONFIG += common_base
 # ==================== 插件：DLL + 依赖 QESCore ====================
 CONFIG += plugin dll
 
+# ==================== 插件目录结构 ====================
+# 标准布局：api/ = 导出接口（公开头）；src/ = 实现；inc/ = 私有头
+INCLUDEPATH += $$_PRO_FILE_PWD_/api
+
+
+# ==================== 编译期插件依赖（DEPENDS） ====================
+# 用法（.pro 中声明，与插件 json 的 depends 列表对应）：
+#   DEPENDS = UiFramework
+# 自动导入：
+#   1. 依赖插件的 api/ 加入 INCLUDEPATH（接口头直接 #include "XxxManager.h"）
+#   2. 链接依赖插件的导入库（plugins/<dep>.lib，-L 已由 LIB_DEST 提供）
+for(dep, DEPENDS) {
+    DEP_API_GENERAL = $$G_PLG/General/$$dep/api
+    DEP_API_BUSINESS = $$G_PLG/Business/$$dep/api
+    exists($$DEP_API_GENERAL) {
+        INCLUDEPATH += $$DEP_API_GENERAL
+    } else:exists($$DEP_API_BUSINESS) {
+        INCLUDEPATH += $$DEP_API_BUSINESS
+    } else{
+         warning("插件 $$TARGET 依赖的 api 目录不存在: $$DEP_API_GENERAL 或者 $$DEP_API_BUSINESS")
+    }
+    LIBS += -l$$dep
+}
+
 # ==================== 插件输出目录（带 plugins 子目录） ====================
 # BIN_DEST / LIB_DEST 由 common_base.prf 默认提供（已带 plugins 子目录）
 # 此处仅重新声明确保覆盖干净
@@ -23,6 +50,8 @@ BIN_DEST  = $${G_BIN_OS_DESTDIR}/$${MODE}/plugins
 LIB_DEST  = $${G_LIB_OS_DESTDIR}/$${MODE}/plugins
 
 SYMB_DEST = $$LIB_DEST/symbols/
+
+
 
 !exists($${LIB_DEST})  { mkpath($${LIB_DEST})  }
 !exists($${SYMB_DEST}) { mkpath($${SYMB_DEST}) }

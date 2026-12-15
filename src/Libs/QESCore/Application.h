@@ -17,7 +17,9 @@ private:
     void loadPlugins();
 
 private:
+    class EventBusManager* m_busMager;
     class PluginManager* m_plgMager;
+
 };
 }
 #endif // APPLICATION_H

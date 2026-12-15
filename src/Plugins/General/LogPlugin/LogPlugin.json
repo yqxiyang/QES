@@ -1,0 +1,7 @@
+{
+    "name" : "LogPlugin",
+    "version" : "1.0.0",
+    "description" : "日志插件：日志输出与界面展示",
+    "depends" : ["UiFramework"],
+    "requiresUi" : true
+}

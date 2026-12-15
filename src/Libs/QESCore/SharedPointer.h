@@ -11,7 +11,7 @@ namespace QES {
 template <typename T>
 class SharedPointer
 {
-    static_assert(std::is_class_v<T>,
+    static_assert(std::is_class<T>::value,
         "SharedPointer<T>: T must be a class type");
 
 private:

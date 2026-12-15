@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Log>
+    <!-- ===================== 视图显示配置 ===================== -->
+    <ViewConfig
+        background="#FFFFFF"
+        alternateBackground="#E5E5E5"
+        maxRowCount="10000"
+    />
+
+    <!-- ===================== 日志等级样式配置 ===================== -->
+    <LevelConfig>
+        <Level
+            name="调试"
+            enumValue="0"
+            backgroundColor="#FFFFFF"
+            textColor="#6C7EC2"
+            fontFamily="Microsoft Yahei"
+            fontSize="10"
+            fontStyle="normal"
+            timeout="1000"
+        />
+        <Level
+            name="信息"
+            enumValue="1"
+            backgroundColor="#FFFFFF"
+            textColor="#50BC6C"
+            fontFamily="Microsoft Yahei"
+            fontSize="10"
+            fontStyle="normal"
+            timeout="1000"
+        />
+        <Level
+            name="警告"
+            enumValue="2"
+            backgroundColor="#FFFFFF"
+            textColor="#DE9E24"
+            fontFamily="Microsoft Yahei"
+            fontSize="10"
+            fontStyle="normal"
+            timeout="1000"
+        />
+        <Level
+            name="严重"
+            enumValue="3"
+            backgroundColor="#FFFFFF"
+            textColor="#D73333"
+            fontFamily="Microsoft Yahei"
+            fontSize="10"
+            fontStyle="normal"
+            timeout="1000"
+        />
+    </LevelConfig>
+
+    <!-- ===================== 日志文件输出配置 ===================== -->
+    <FileConfig>
+        <File
+            category="Default"
+            filePath="./Log/%{date}"
+            fileName="%{date}_Default.log"
+            maxFileSize="100MB"
+        />
+        <File
+            category="Network"
+            filePath="./Log/%{date}"
+            fileName="%{date}_Network.log"
+            maxFileSize="100MB"
+        />
+    </FileConfig>
+</Log>
