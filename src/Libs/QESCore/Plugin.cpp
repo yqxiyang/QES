@@ -31,19 +31,13 @@ bool QES::Plugin::isSupported() { return true; }
 
 bool QES::Plugin::closed() { return true; }
 
-void QES::Plugin::start()
+void QES::Plugin::start(const QString &pluginName, const QJsonObject &metaJson)
 {
+    // 宿主在启动时一次性注入身份信息，插件内部无需 setter：
+    // 名字参与依赖解析与资源归属（ownerName），元数据供插件读取自身配置
+    m_plginName = pluginName;
+    m_metaJson  = metaJson;
 
     init();
-}
-
-void QES::Plugin::setMetaJson(const QJsonObject &json)
-{
-    m_metaJson = json;
-}
-
-void QES::Plugin::setPluginName(const QString &name)
-{
-    m_plginName = name;
 }
 

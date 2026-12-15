@@ -64,10 +64,9 @@ void PluginManager::createAllPlugins()
         IPlugin* plugin =  loader->create();
         if(plugin->isSupported())
         {
-            plugin->setPluginName(plgName);
-            plugin->setMetaJson(loader->metaData());
             qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
-            plugin->start();
+            // 名字与元数据随 start 一起注入，IPlugin 不再暴露 setter
+            plugin->start(plgName, loader->metaData());
 
         }
         else
@@ -77,20 +76,6 @@ void PluginManager::createAllPlugins()
         }
     }
 
-
-    // 全部 start() 完成后通知"扩展已就绪"：按加载逆序，
-    // 依赖方先收到，被依赖的基础框架最后确认所有扩展就位。
-    for (int i = m_loadOrder.size() - 1; i >= 0; --i) {
-        SharedPlgLoader loader = m_loaders.value(m_loadOrder.at(i));
-        if (!loader) {
-            continue;
-        }
-        try {
-            loader->getPluginExample()->extensionsInitialized();
-        } catch (const PluginException& e) {
-            qWarning() << "extensionsInitialized 通知失败:" << e.message();
-        }
-    }
 
     publisherPluginLoadeAll();
 
@@ -231,20 +216,6 @@ SharedPlgLoader PluginManager::loadPlugin(const QString &path)
 
 void PluginManager::destroy()
 {
-    // 卸载前通知：逆序，依赖方先收到；此时其他插件仍存活，
-    // 可以安全归还扩展点/摘除回调（closed() 时它们可能已销毁）。
-    for (int i = m_loadOrder.size() - 1; i >= 0; --i) {
-        SharedPlgLoader loader = m_loaders.value(m_loadOrder.at(i));
-        if (!loader) {
-            continue;
-        }
-        try {
-            loader->getPluginExample()->aboutToUnload();
-        } catch (const PluginException& e) {
-            qWarning() << "aboutToUnload 通知失败:" << e.message();
-        }
-    }
-
     // 按加载逆序清理：依赖方先 closed，被依赖的基础设施最后销毁。
     // 例如 UiFramework 作为依赖最先加载，其 AppWindow 最后析构，
     // 其他插件 closed() 里的 removeByOwner/UI 还原才有存活的操作对象。
