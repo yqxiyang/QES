@@ -794,7 +794,7 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
     const std::shared_ptr<DispatchPlan> plan = dispatchPlanFor(event);
     if (plan->noHandlers) {
         EventStatistic::instance()->recordDropped(event->eventName());
-        QES_LOGW("no handler registered for %s", event->eventName().c_str());
+//        QES_LOGW("no handler registered for %s", event->eventName().c_str());
         return result;
     }
 

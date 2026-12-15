@@ -70,6 +70,20 @@
 
 #define QES_PP_COMMA_IF_0
 #define QES_PP_COMMA_IF_1 ,
+#define QES_PP_COMMA_IF_2 ,
+#define QES_PP_COMMA_IF_3 ,
+#define QES_PP_COMMA_IF_4 ,
+#define QES_PP_COMMA_IF_5 ,
+#define QES_PP_COMMA_IF_6 ,
+#define QES_PP_COMMA_IF_7 ,
+#define QES_PP_COMMA_IF_8 ,
+#define QES_PP_COMMA_IF_9 ,
+#define QES_PP_COMMA_IF_10 ,
+#define QES_PP_COMMA_IF_11 ,
+#define QES_PP_COMMA_IF_12 ,
+#define QES_PP_COMMA_IF_13 ,
+#define QES_PP_COMMA_IF_14 ,
+#define QES_PP_COMMA_IF_15 ,
 
 #define QES_PP_COMMA_IF(n) \
     QES_PP_CAT(QES_PP_COMMA_IF_, n)
