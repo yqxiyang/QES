@@ -34,21 +34,47 @@ class UIFRAME_EXPORT UiExtension : public QES::Plugin,public QES::Module
     ON(PluginsLoaded,plugindLoaded)
 
 public:
+    /**
+     * @brief 构造界面插件基类
+     * @param parent QObject 父对象
+     */
     explicit UiExtension(QObject* parent = nullptr);
+
+    /**
+     * @brief 析构界面插件基类
+     *
+     * Listener 的注销与销毁已在 closed() 完成，这里只做兜底释放。
+     */
     ~UiExtension() Q_DECL_OVERRIDE;
 
 protected:
-    /// QES::Plugin 模板（final，禁止覆盖）
+    /**
+     * @brief 创建 Listener、注入 ownerName 并注册到 AppWindow
+     * @note QES::Plugin 模板实现（final，禁止覆盖）
+     */
     void init() Q_DECL_FINAL;
+
+    /**
+     * @brief 注销并销毁 Listener，回收该插件全部界面资源
+     * @return 恒为 true
+     * @note QES::Plugin 模板实现（final，禁止覆盖）
+     */
     bool closed() Q_DECL_FINAL;
 
     /**
      * @brief 唯一扩展点：创建窗口监听器
+     * @return 新建的监听器指针；由本基类接管（注册/注销/销毁）
      *
-     * 返回的指针由本基类接管（注册/注销/销毁），装配内容在 Listener 的
-     * onWindowReady()/onWindowClosing()/onWindowCloseRequested() 中实现。
+     * 装配内容在 Listener 的 onWindowReady()/onWindowClosing()/
+     * onWindowCloseRequested() 中实现。
      */
     virtual AppWindowListener* createListener() = 0;
+
+    /**
+     * @brief 全部插件加载完成（PluginsLoaded）后的回调
+     *
+     * 默认空实现；派生类可在此做依赖其他插件 UI 的收尾工作。
+     */
     virtual void plugindLoaded(){}
 private:
     AppWindowListener* m_listener;

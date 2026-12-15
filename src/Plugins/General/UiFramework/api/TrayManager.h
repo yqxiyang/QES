@@ -36,21 +36,55 @@ class AppWindow;
 class UIFRAME_EXPORT TrayManager : public UiManager, public ActionConsumer
 {
 public:
+    /**
+     * @brief 构造托盘管理器
+     * @param window 所属主界面，托盘默认激活行为作用于它
+     */
     explicit TrayManager(AppWindow* window);
+
+    /**
+     * @brief 析构托盘管理器
+     *
+     * 隐藏托盘图标并清理菜单引用，避免 DLL 卸载后残留。
+     */
     ~TrayManager() Q_DECL_OVERRIDE;
 
-    /// 系统托盘是否可用（部分 Linux 桌面/精简环境不可用）
+    /**
+     * @brief 查询系统托盘是否可用
+     * @return 可用返回 true（部分 Linux 桌面/精简环境不可用）
+     */
     static bool isAvailable();
 
-    /// 显示托盘图标；iconPath 为空时使用主窗口图标。重复调用幂等
+    /**
+     * @brief 显示托盘图标
+     * @param iconPath 图标资源路径；为空时使用主窗口图标
+     * @param tooltip  悬停提示文本
+     * @return 显示成功返回 true；系统托盘不可用或图标加载失败返回 false
+     * @note 重复调用幂等
+     */
     bool activate(const QString& iconPath = QString(),
                   const QString& tooltip = QString());
 
-    /// 隐藏托盘图标（保留菜单配置，可再次 activate）
+    /**
+     * @brief 隐藏托盘图标
+     *
+     * 保留菜单配置，可再次 activate()。
+     */
     void deactivate();
+
+    /**
+     * @brief 查询托盘图标是否已显示
+     * @return 已激活返回 true
+     */
     bool isActive() const;
 
-    /// 气泡通知；托盘未激活时静默忽略
+    /**
+     * @brief 弹出气泡通知
+     * @param title     通知标题
+     * @param text      通知正文
+     * @param timeoutMs 显示时长（毫秒）
+     * @note 托盘未激活时静默忽略
+     */
     void showMessage(const QString& title,
                      const QString& text,
                      int timeoutMs = 5000);
@@ -71,29 +105,59 @@ public:
 
     /**
      * @brief 接管托盘激活行为（单击/双击/中键）
+     * @param handler 激活回调；传 nullptr 恢复默认行为
+     * @param context 回调上下文，原样传给 handler
      *
      * 设置后默认的"双击切换主窗口显隐"不再执行，由业务全权决定
-     * （如"单击唤起主窗口"）；传 nullptr 恢复默认行为。
+     * （如"单击唤起主窗口"）。
      */
     void setActivationHandler(ActivationHandler handler, void* context);
 
-    /// 把动作仓库中的动作挂到托盘右键菜单；动作须已注册
+    /**
+     * @brief 把动作仓库中的动作挂到托盘右键菜单
+     * @param actionId 动作 id，须已在 ActionManager 注册
+     * @param order    菜单内排序，值小者靠前
+     * @param owner    资源归属名（插件 json name）
+     * @return 挂接成功返回 true；动作不存在返回 false
+     */
     bool addAction(const QString& actionId,
                    int order = 100,
                    const QString& owner = QString());
 
+    /**
+     * @brief 在托盘右键菜单中插入分隔符
+     * @param order 菜单内排序，值小者靠前
+     * @param owner 资源归属名（插件 json name）
+     * @return 插入成功返回 true
+     */
     bool addSeparator(int order = 100, const QString& owner = QString());
 
-    /// 只摘除菜单引用，不删除动作本体
+    /**
+     * @brief 只摘除托盘中该动作的菜单引用
+     * @param actionId 动作 id
+     * @return 摘除成功返回 true；引用不存在返回 false
+     * @note 不删除动作本体
+     */
     bool removeAction(const QString& actionId);
 
-    /// UiManager：清理该 owner 的菜单引用与分隔符
+    /**
+     * @brief 回收某插件的托盘菜单资源
+     * @param owner 资源归属名（插件 json name）
+     * @note UiManager 接口实现：清理该 owner 的菜单引用与分隔符
+     */
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
-    /// UiManager：隐藏托盘
+    /**
+     * @brief 隐藏托盘
+     * @note UiManager 接口实现，AppWindow 关闭前调用
+     */
     void shutdown() Q_DECL_OVERRIDE;
 
-    /// ActionConsumer：动作从仓库删除时摘除菜单引用
+    /**
+     * @brief 动作从仓库删除时摘除托盘菜单引用
+     * @param actionId 即将删除的动作 id
+     * @note ActionConsumer 接口实现
+     */
     void detachAction(const QString& actionId) Q_DECL_OVERRIDE;
 
 private:

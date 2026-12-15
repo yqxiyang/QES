@@ -25,7 +25,7 @@ AppWindow* g_shell = nullptr;
 AppWindow::AppWindow(QWidget* parent)
     : QMainWindow(parent)
 {
-    setObjectName(QStringLiteral("QESShell"));
+    setObjectName(QStringLiteral("AppWindow"));
 
 }
 
@@ -84,6 +84,16 @@ bool AppWindow::addManager(UiManager* manager, const QString& owner)
     }
     if (this->manager(manager->id())) {
         qWarning() << "AppWindow::addManager 管理器 id 重复:" << manager->id();
+        return false;
+    }
+
+    // 注册顺序显式校验：菜单/工具条/托盘都按 action id 引用动作仓库，
+    // ActionManager 必须最先注册；否则它们 addAction 取不到 QAction，
+    // 界面会静默缺项。内置区域由 UiFrameworkPlugin 保证该顺序。
+    if (manager->id() != QStringLiteral("action")
+            && !this->manager(QStringLiteral("action"))) {
+        qWarning() << "AppWindow::addManager ActionManager 尚未注册，拒绝注册:"
+                   << manager->id();
         return false;
     }
 

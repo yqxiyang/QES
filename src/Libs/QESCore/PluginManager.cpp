@@ -1,6 +1,7 @@
 #include "PluginManager.h"
 #include "PluginLoader.h"
 #include "PluginException.h"
+#include "RuntimeConfig.h"
 
 #include <EventBus.h>
 
@@ -77,6 +78,20 @@ void PluginManager::createAllPlugins()
     }
 
 
+    // 全部 start() 完成后通知"扩展已就绪"：按加载逆序，
+    // 依赖方先收到，被依赖的基础框架最后确认所有扩展就位。
+    for (int i = m_loadOrder.size() - 1; i >= 0; --i) {
+        SharedPlgLoader loader = m_loaders.value(m_loadOrder.at(i));
+        if (!loader) {
+            continue;
+        }
+        try {
+            loader->getPluginExample()->extensionsInitialized();
+        } catch (const PluginException& e) {
+            qWarning() << "extensionsInitialized 通知失败:" << e.message();
+        }
+    }
+
     publisherPluginLoadeAll();
 
 }
@@ -92,6 +107,20 @@ void PluginManager::loadPlugins()
         QString fullPath = m_pats.absoluteFilePath(plg);
         try
         {
+            // 运行时配置过滤：先只读元数据，被禁用的插件不加载 DLL
+            PluginLoader probe(fullPath);
+            const QJsonObject meta = probe.metaData();
+            QString name = meta.value(QStringLiteral("name")).toString();
+            if (name.isEmpty()) {
+                name = probe.pluginName();
+            }
+            if (name.isEmpty()) {
+                name = QFileInfo(fullPath).baseName();
+            }
+            if (!RuntimeConfig::getInstance()->isPluginEnabled(name, meta)) {
+                qDebug() << "运行时配置禁用插件:" << name;
+                continue;
+            }
 
             (void)loadPlugin(fullPath);
         }
@@ -147,6 +176,13 @@ SharedPlgLoader PluginManager::loadPlugin(const QString &path)
     if (plgName.isEmpty()) plgName = loader->pluginName();
     if (plgName.isEmpty()) plgName = QFileInfo(path).baseName();
 
+    // 运行时配置禁用：主扫描已提前跳过，这里拦住"被依赖递归加载"的路径，
+    // 让依赖方因异常一并放弃加载，避免禁用插件被间接拉起。
+    if (!RuntimeConfig::getInstance()->isPluginEnabled(plgName, loader->metaData())) {
+        QESPLG_THROW(plgName, QStringLiteral("插件已被运行时配置禁用，依赖方一并跳过"),
+                     PluginException::PluginNotSupported);
+    }
+
     // 加载前去重：同一插件（依赖递归 + 主扫描 + 多个依赖方）只加载一次。
     // 重复加载会让后一个 loader 覆盖 m_loaders 中的前一个，
     // 前一个 registry 被释放后，已实例化插件的 classInfo() 即访问悬垂指针。
@@ -195,6 +231,20 @@ SharedPlgLoader PluginManager::loadPlugin(const QString &path)
 
 void PluginManager::destroy()
 {
+    // 卸载前通知：逆序，依赖方先收到；此时其他插件仍存活，
+    // 可以安全归还扩展点/摘除回调（closed() 时它们可能已销毁）。
+    for (int i = m_loadOrder.size() - 1; i >= 0; --i) {
+        SharedPlgLoader loader = m_loaders.value(m_loadOrder.at(i));
+        if (!loader) {
+            continue;
+        }
+        try {
+            loader->getPluginExample()->aboutToUnload();
+        } catch (const PluginException& e) {
+            qWarning() << "aboutToUnload 通知失败:" << e.message();
+        }
+    }
+
     // 按加载逆序清理：依赖方先 closed，被依赖的基础设施最后销毁。
     // 例如 UiFramework 作为依赖最先加载，其 AppWindow 最后析构，
     // 其他插件 closed() 里的 removeByOwner/UI 还原才有存活的操作对象。

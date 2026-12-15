@@ -29,6 +29,22 @@ public:
         */
     virtual bool closed() =0;
 
+    /**
+        * @brief extensionsInitialized 全部插件 start() 完成后回调
+        *
+        * 默认空实现：此时所有插件都已开始运行，可以安全地按名字/接口
+        * 访问其他插件提供的能力（仍由 depends 保证被依赖方先 start）。
+        */
+    virtual void extensionsInitialized() {}
+
+    /**
+        * @brief aboutToUnload 插件卸载（析构）前回调
+        *
+        * 默认空实现：此时其他插件尚存活，用于在 closed() 之前归还
+        * 对外注册的扩展点、摘除回调等。
+        */
+    virtual void aboutToUnload() {}
+
 
     virtual void setMetaJson(const QJsonObject &json) = 0;
 

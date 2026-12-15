@@ -42,17 +42,45 @@ class UIFRAME_EXPORT AppWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    /// 进程内唯一的主界面；首次调用时创建
+    /**
+     * @brief 获取进程内唯一的主界面
+     * @return 主界面指针；首次调用时创建
+     * @note 必须在 GUI 线程调用
+     */
     static AppWindow* instance();
 
-    /// 主动销毁（进程退出前调用，避免 QApplication 析构顺序问题）
+    /**
+     * @brief 主动销毁主界面
+     *
+     * 进程退出前调用，避免 QApplication 析构顺序导致的 Widgets 访问崩溃。
+     * 析构时会依次通知 AppWindowListener，并逆序 shutdown + delete 全部管理器。
+     *
+     * @note 销毁后 instance() 会重新创建新的主界面
+     */
     static void destroyWindow();
 
-    /// 注册管理器；id 重复或为空时拒绝（失败不接管所有权，调用方自行释放）
+    /**
+     * @brief 注册界面管理器
+     * @param manager 管理器对象；注册成功后所有权移交 AppWindow
+     * @param owner   资源归属名（插件 json name），为空表示内置区域，不随插件卸载回收
+     * @return 注册成功返回 true；manager 为空、id 为空、id 重复，
+     *         或 ActionManager 尚未注册时返回 false
+     * @note 失败时不接管所有权，调用方需自行释放；ActionManager 必须最先注册
+     */
     bool addManager(UiManager* manager, const QString& owner = QString());
 
-    /// 按 id 取管理器，调用方自行 cast 到具体类型
+    /**
+     * @brief 按 id 查找界面管理器
+     * @param id 管理器 id（如 "action"/"menu"/"dock"/"tray"）
+     * @return 找到返回管理器指针，否则返回 nullptr
+     * @note 调用方自行 cast 到具体类型
+     */
     UiManager* manager(const QString& id) const;
+
+    /**
+     * @brief 获取全部已注册管理器的 id
+     * @return id 列表，按注册顺序排列
+     */
     QStringList managerIds() const;
 
     /**
@@ -61,6 +89,8 @@ public:
      * 先让所有 manager 清理该 owner 的资源，再 shutdown + delete 该 owner
      * 注册的 manager 本体（保证其析构代码在插件 DLL 卸载前执行）。
      * 内置 manager 的 owner 为空，永远不会被回收。
+     *
+     * @param owner 资源归属名（插件 json name）；为空时直接返回
      */
     void removeByOwner(const QString& owner);
 
@@ -69,27 +99,93 @@ public:
      *
      * 若 AppWindow 已就绪会立即回调 onWindowReady()，插件因此可以在自己的
      * init() 里注册，不必关心主界面是否已经创建。
+     *
+     * @param listener 监听器对象；所有权仍归调用方，AppWindow 只保存指针
+     * @return 注册成功返回 true；listener 为空或已注册过返回 false
      */
     bool addListener(AppWindowListener* listener);
 
-    /// 注销监听器（不负责释放）
+    /**
+     * @brief 注销界面监听器
+     * @param listener 要注销的监听器
+     * @return 注销成功返回 true；未注册过返回 false
+     * @note 只摘除注册关系，不负责释放 listener
+     */
     bool removeListener(AppWindowListener* listener);
 
     // ---- 内置区域便捷访问器（外部扩展区域走 manager(id)，此处无需新增）----
+
+    /**
+     * @brief 取动作仓库管理器
+     * @return 动作仓库指针；未注册时返回 nullptr
+     */
     ActionManager*   actions() const;
+
+    /**
+     * @brief 取菜单栏管理器
+     * @return 菜单管理器指针；未注册时返回 nullptr
+     */
     MenuManager*     menus() const;
+
+    /**
+     * @brief 取工具条区管理器
+     * @return 工具条管理器指针；未注册时返回 nullptr
+     */
     ToolBarManager*  toolBars() const;
+
+    /**
+     * @brief 取中央区域管理器
+     * @return 中央区管理器指针；未注册时返回 nullptr
+     */
     CentralManager*  central() const;
+
+    /**
+     * @brief 取停靠面板管理器
+     * @return 停靠管理器指针；未注册时返回 nullptr
+     */
     DockManager*     docks() const;
+
+    /**
+     * @brief 取状态栏管理器
+     * @return 状态栏管理器指针；未注册时返回 nullptr
+     */
     StatusBarManager* statusBarManager() const;
+
+    /**
+     * @brief 取窗口管理器
+     * @return 窗口管理器指针；未注册时返回 nullptr
+     */
     WindowManager*   windowManager() const;
+
+    /**
+     * @brief 取系统托盘管理器
+     * @return 托盘管理器指针；未注册时返回 nullptr
+     */
     TrayManager*     tray() const;
 
 private:
+    /**
+     * @brief 构造主界面
+     * @param parent 父窗口，通常为空（主窗口无父）
+     * @note 单例，禁止外部直接构造，请使用 instance()
+     */
     explicit AppWindow(QWidget* parent = nullptr);
+
+    /**
+     * @brief 析构主界面
+     *
+     * 先快照通知全部监听器 onWindowClosing()，再逆注册顺序
+     * shutdown + delete 各管理器。
+     */
     ~AppWindow();
 
-    /// 关闭前遍历 AppWindowListener 的 onWindowCloseRequested 否决钩子
+    /**
+     * @brief 处理窗口关闭事件
+     * @param event 关闭事件对象
+     *
+     * 遍历 AppWindowListener 的 onWindowCloseRequested 否决钩子，
+     * 任一监听器返回 false 则 ignore() 取消本次关闭。
+     */
     void closeEvent(QCloseEvent* event) Q_DECL_OVERRIDE;
 
     Q_DISABLE_COPY(AppWindow)

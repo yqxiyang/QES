@@ -199,7 +199,9 @@ bool UiDemoPlugin::closed()
     QES::ui::AppWindow* shell = QES::ui::AppWindow::instance();
     if (shell) {
         shell->removeListener(m_listener);
-        shell->removeByOwner(QString::fromLatin1(metaObject()->className()));
+        // owner 必须与注册时一致（plginName = 插件 json name），
+        // 用 className 会漏删全部界面资源
+        shell->removeByOwner(m_listener->ownerName());
     }
     return QES::Plugin::closed();
 }

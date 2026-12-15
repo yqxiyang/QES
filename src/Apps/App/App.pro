@@ -30,6 +30,5 @@ else: unix:!android: target.path = /opt/$${TARGET}/bin
 !isEmpty(target.path): INSTALLS += target
 
 
-win32 {
-    LIBS += -lws2_32
-}
+
+DISTFILES += QESRuntime.json

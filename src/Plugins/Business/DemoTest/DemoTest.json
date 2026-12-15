@@ -1,6 +1,7 @@
 {
     "name" : "DemoTest",
     "version" : "1.0.0",
-    "description" : "ceshi",
-    "depends" : ["UiFramework"]
+    "description" : "业务插件示例",
+    "depends" : ["UiFramework"],
+    "requiresUi" : true
 }

@@ -8,6 +8,7 @@ namespace ui {
 WindowManager::WindowManager(AppWindow* shell)
     : UiManager(QStringLiteral("window"))
     , m_window(shell)
+    , m_customChrome(false)
 {
 }
 
@@ -83,6 +84,16 @@ void WindowManager::showMaximized()
 void WindowManager::showFullScreen()
 {
     m_window->showFullScreen();
+}
+
+void WindowManager::setCustomChrome(bool enabled)
+{
+    m_customChrome = enabled;
+}
+
+bool WindowManager::hasCustomChrome() const
+{
+    return m_customChrome;
 }
 
 void WindowManager::removeByOwner(const QString& owner)

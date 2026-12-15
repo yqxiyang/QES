@@ -25,18 +25,38 @@ namespace ui {
 class UIFRAME_EXPORT UiManager
 {
 public:
+    /**
+     * @brief 析构管理器
+     *
+     * 由 AppWindow 逆注册顺序 delete；派生类可在此释放自己持有的界面资源。
+     */
     virtual ~UiManager();
 
-    /// 全局唯一 id："action"/"menu"/"dock"/"tray"/…
+    /**
+     * @brief 获取管理器唯一 id
+     * @return 全局唯一 id，如 "action"/"menu"/"dock"/"tray"
+     */
     QString id() const;
 
-    /// 回收某插件(owner)在本 manager 注册的全部资源
+    /**
+     * @brief 回收某插件(owner)在本 manager 注册的全部资源
+     * @param owner 资源归属名（插件 json name）
+     * @note 纯虚接口，派生类需保证重复调用幂等
+     */
     virtual void removeByOwner(const QString& owner) = 0;
 
-    /// AppWindow 关闭前回调（默认空实现）
+    /**
+     * @brief AppWindow 关闭前的回调
+     *
+     * 默认空实现；派生类可在此隐藏托盘、解除原生事件过滤器等。
+     */
     virtual void shutdown();
 
 protected:
+    /**
+     * @brief 构造管理器
+     * @param id 管理器唯一 id，注册到 AppWindow 时用于查找与去重
+     */
     explicit UiManager(const QString& id);
 
 private:

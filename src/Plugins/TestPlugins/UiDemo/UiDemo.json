@@ -2,5 +2,6 @@
     "name" : "UiDemo",
     "version" : "1.0.0",
     "description" : "主界面框架示例插件：菜单/工具条/停靠面板/中央页签",
-    "depends" : ["UiFramework"]
+    "depends" : ["UiFramework"],
+    "requiresUi" : true
 }

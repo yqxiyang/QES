@@ -1,3 +1,7 @@
 {
-    "Keys" : [ ]
+    "name" : "UiFramework",
+    "version" : "1.0.0",
+    "description" : "基础界面框架插件：主窗口与动作/菜单/工具条/中央区/Dock/状态栏/窗口/托盘区域管理器",
+    "depends" : [],
+    "requiresUi" : true
 }

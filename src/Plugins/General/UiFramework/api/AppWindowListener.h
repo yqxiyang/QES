@@ -29,16 +29,34 @@ class AppWindow;
 class UIFRAME_EXPORT AppWindowListener
 {
 public:
+    /**
+     * @brief 析构监听器
+     *
+     * AppWindow 不持有监听器所有权，析构前应先调用 removeListener()。
+     */
     virtual ~AppWindowListener();
 
-    /// 主界面可用：在这里用 window 的 manager 注册菜单/工具条/面板
+    /**
+     * @brief 主界面可用时的回调
+     * @param shell 主界面引用
+     *
+     * 在这里用 shell 的 manager 注册菜单/工具条/面板/托盘等内容。
+     * 注册到已就绪的 AppWindow 时会立即回调，因此无需关心加载顺序。
+     */
     virtual void onWindowReady(AppWindow& shell) = 0;
 
-    /// 主界面销毁前：清理自己持有的界面资源（默认不做）
+    /**
+     * @brief 主界面销毁前的回调
+     * @param shell 主界面引用
+     *
+     * 用于清理自己持有的界面资源（默认不做）。
+     */
     virtual void onWindowClosing(AppWindow& shell);
 
     /**
      * @brief 用户请求关闭主窗口（点 X / Alt+F4）时询问：true 允许，false 否决
+     * @param shell 主界面引用
+     * @return true 允许关闭；false 否决本次关闭
      *
      * 通用扩展点，默认允许。典型用法：
      *   - "关闭到托盘"：返回 false，并 window.hide() + 托盘气泡提示；
@@ -49,9 +67,16 @@ public:
      */
     virtual bool onWindowCloseRequested(AppWindow& shell);
 
-    /// 资源归属名（插件 json name），由 UiExtension 注册时注入；
-    /// 手工 addListener 的可自行 setOwnerName，默认空 = 不随卸载回收
+    /**
+     * @brief 设置资源归属名
+     * @param owner 归属名（插件 json name），为空表示不随插件卸载回收
+     */
     void setOwnerName(const QString& owner);
+
+    /**
+     * @brief 获取资源归属名
+     * @return 由 UiExtension 注册时注入的插件 json name；未设置时为空
+     */
     QString ownerName() const;
 
 private:

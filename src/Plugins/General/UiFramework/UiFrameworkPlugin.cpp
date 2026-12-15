@@ -42,7 +42,14 @@ QES::ui::AppWindowListener *UiFrameworkPlugin::createListener()
 
 void UiFrameworkPlugin::plugindLoaded(){
 
-    QesApp->showFullScreen();
+    // 标题栏被扩展接管（如 Frameless）时才全屏展示；
+    // 否则必须保留系统标题栏，否则窗口既没有最小化/最大化/关闭按钮，
+    // 也没有拖动区域，看起来就像"窗口原来的内容没了"。
+    if (QesApp->windowManager()->hasCustomChrome()) {
+        QesApp->showFullScreen();
+    } else {
+        QesApp->showMaximized();
+    }
 }
 
 void AppListener::onWindowReady(QES::ui::AppWindow &shell)

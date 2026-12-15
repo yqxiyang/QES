@@ -2,6 +2,7 @@
 
 #include "FramelessTitleBar.h"
 #include "AppWindow.h"
+#include "WindowManager.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -46,6 +47,11 @@ void FramelessManager::enable()
     m_titleBar->embedMenuBar(m_window->menuBar());
     m_window->setMenuWidget(m_titleBar);
 
+    // 告知框架装饰已由本插件接管：UiFramework 据此决定全屏展示
+    if (QES::ui::WindowManager* windowManager = m_window->windowManager()) {
+        windowManager->setCustomChrome(true);
+    }
+
     m_window->setWindowFlags(m_oldFlags | Qt::FramelessWindowHint);
 
 #ifdef Q_OS_WIN
@@ -74,6 +80,9 @@ void FramelessManager::disable()
     m_window->setMenuWidget(nullptr);
     if (bar) {
         m_window->setMenuBar(bar);
+    }
+    if (QES::ui::WindowManager* windowManager = m_window->windowManager()) {
+        windowManager->setCustomChrome(false);
     }
     m_window->setWindowFlags(m_oldFlags);
     delete m_titleBar;

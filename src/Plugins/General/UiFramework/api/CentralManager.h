@@ -26,19 +26,46 @@ class AppWindow;
 class UIFRAME_EXPORT CentralManager : public UiManager
 {
 public:
+    /**
+     * @brief 构造中央区域管理器
+     * @param window 所属主界面
+     */
     explicit CentralManager(AppWindow* window);
+
+    /**
+     * @brief 析构中央区域管理器
+     *
+     * 当前内容的销毁由 QMainWindow 的父子体系负责。
+     */
     ~CentralManager();
 
-    /// 设置中央内容（任意 QWidget 子类），旧内容被销毁；重复设置同一对象幂等
+    /**
+     * @brief 设置中央内容（任意 QWidget 子类）
+     * @param content 新内容，所有权移交本管理器；为空表示清空
+     * @param owner   资源归属名（插件 json name），用于卸载回收
+     * @return 设置成功返回 true；内容已是同一对象时幂等返回 true
+     * @note 替换时旧内容被销毁
+     */
     bool setContent(QWidget* content, const QString& owner = QString());
 
-    /// 当前中央内容；未设置时返回 nullptr
+    /**
+     * @brief 获取当前中央内容
+     * @return 当前内容指针；未设置时返回 nullptr
+     */
     QWidget* content() const;
 
-    /// 清空中央区域（销毁当前内容）
+    /**
+     * @brief 清空中央区域
+     *
+     * 销毁当前内容并解除 owner 记录。
+     */
     void clearContent();
 
-    /// UiManager：回收该 owner 设置的内容
+    /**
+     * @brief 回收该 owner 设置的中央内容
+     * @param owner 资源归属名（插件 json name）
+     * @note UiManager 接口实现；owner 与当前内容不匹配时不做处理
+     */
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
 private:

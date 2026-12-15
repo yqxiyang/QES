@@ -18,6 +18,7 @@ INC_HEADERS += \
     Plugin.h \
     Application.h\
     ClassRegistry.h \
+    RuntimeConfig.h \
     Reflection/Reflection.h \
     Reflection/TypeInfo.h \
     eventbus/MethodRegistry.h \
@@ -47,6 +48,7 @@ SOURCES += \
     PluginException.cpp \
     PluginLoader.cpp \
     PluginManager.cpp \
+    RuntimeConfig.cpp \
     eventbus/Publisher.cpp \
     SharedPointer.cpp \
     eventbus/Subscriber.cpp \
@@ -68,6 +70,7 @@ HEADERS += \
     PluginException.h \
     PluginLoader.h \
     PluginManager.h \
+    RuntimeConfig.h \
     SharedPointer.h
 
 

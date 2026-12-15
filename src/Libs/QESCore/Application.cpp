@@ -9,6 +9,7 @@
 #include <QFile>
 #include "EventBus.h"
 #include "BusEvent.h"
+#include "RuntimeConfig.h"
 #include "Windows.h"
 using namespace QES ;
 
@@ -72,6 +73,11 @@ void Application::initApplication(int argc, char **argv)
     const QString pluginPath = QString("%1%2plugins").arg(fileInfo.absoluteDir().path()).arg(QDir::separator());
     QDir pDir(pluginPath);
     qDebug()<<pDir<<pluginPath;
+
+    // 运行时配置：应用目录 QESRuntime.json，缺失或无效时全部插件启用
+    const QString configPath = fileInfo.absoluteDir().filePath(QStringLiteral("QESRuntime.json"));
+    RuntimeConfig::getInstance()->load(configPath);
+
     m_plgMager =  PluginManager::getInstance();
     m_plgMager->setPats(pDir);
     loadPlugins();

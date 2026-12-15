@@ -1,0 +1,12 @@
+{
+    "ui": true,
+    "plugins": {
+        "UiFramework": true,
+        "Frameless": true,
+        "LogPlugin": true,
+        "UiDemo": true,
+        "DemoTest": true,
+        "Plugin1": true,
+        "Plugin2": true
+    }
+}

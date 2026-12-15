@@ -23,9 +23,25 @@ namespace ui {
  */
 struct UIFRAME_EXPORT ViewFactory
 {
+    /**
+     * @brief 析构视图工厂
+     *
+     * 工厂对象由注册方负责释放，manager 不持有其所有权。
+     */
     virtual ~ViewFactory();
+
+    /**
+     * @brief 创建视图内容
+     * @param parent 新建 QWidget 的父对象，可为空
+     * @return 新建的 QWidget；创建失败返回 nullptr
+     * @note 成功后所有权转交 Qt 父对象体系
+     */
     virtual QWidget* create(QWidget* parent) = 0;
-    /// 供日志与契约自检使用
+
+    /**
+     * @brief 获取工厂产出的类名
+     * @return 类名字符串，供日志与契约自检使用
+     */
     virtual QString className() const = 0;
 };
 

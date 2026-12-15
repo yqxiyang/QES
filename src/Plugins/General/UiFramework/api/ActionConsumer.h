@@ -20,9 +20,16 @@ namespace ui {
 class UIFRAME_EXPORT ActionConsumer
 {
 public:
+    /**
+     * @brief 析构动作消费者
+     */
     virtual ~ActionConsumer();
 
-    /// 动作即将从仓库删除，摘除本区域内的全部对应引用（不删除动作本体）
+    /**
+     * @brief 动作即将从仓库删除，摘除本区域内的全部对应引用
+     * @param actionId 即将删除的动作 id
+     * @note 只摘除引用，不删除动作本体
+     */
     virtual void detachAction(const QString& actionId) = 0;
 };
 
