@@ -11,6 +11,8 @@
 #include "BusEvent.h"
 #include "RuntimeConfig.h"
 #include "Windows.h"
+#include "QssFileMonitor.h"
+#include "Log.h"
 using namespace QES ;
 
 //BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
@@ -40,6 +42,9 @@ using namespace QES ;
 
 std::thread::id m_mainThreadId;
 Application::Application(int argc, char **argv):QApplication(argc,argv)
+    , m_busMager(nullptr)
+    , m_plgMager(nullptr)
+    , m_styleMonitor(nullptr)
 {
     m_mainThreadId = std::this_thread::get_id();
     initApplication(argc,argv);
@@ -48,11 +53,20 @@ Application::Application(int argc, char **argv):QApplication(argc,argv)
 
 Application::~Application()
 {
-
+    if (m_styleMonitor) {
+        m_styleMonitor->shutdownMonitor();
+        delete m_styleMonitor;
+        m_styleMonitor = nullptr;
+    }
 }
 
 int Application::exec()
 {
+    // 先按配置套上启动皮肤，再创建插件，保证首屏就是目标外观
+    if (m_styleMonitor) {
+        m_styleMonitor->applyStyleFromConfig();
+        QES_LOGD(m_styleMonitor->availableStyles().join(',').toStdString().c_str());
+    }
     m_plgMager->createAllPlugins();
     return QApplication::exec();
 }
@@ -74,9 +88,12 @@ void Application::initApplication(int argc, char **argv)
     QDir pDir(pluginPath);
     qDebug()<<pDir<<pluginPath;
 
-    // 运行时配置：应用目录 QESRuntime.json，缺失或无效时全部插件启用
-    const QString configPath = fileInfo.absoluteDir().filePath(QStringLiteral("QESRuntime.json"));
+    // 运行时配置：bin/QESRuntime.json（与操作系统无关的配置都放在 bin 下）
+    const QString configPath = RuntimeConfig::configFilePath();
     RuntimeConfig::getInstance()->load(configPath);
+
+    // QSS 换肤管理器：订阅 qssSwitch / qssReload 事件，皮肤选择记录在 QESRuntime.json
+    m_styleMonitor = new QssFileMonitor(this);
 
     m_plgMager =  PluginManager::getInstance();
     m_plgMager->setPats(pDir);

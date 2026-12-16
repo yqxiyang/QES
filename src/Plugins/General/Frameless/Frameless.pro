@@ -6,7 +6,9 @@ CONFIG += plugin
 
 CONFIG += c++11
 
-DEFINES += QT_DEPRECATED_WARNINGS
+DEFINES += QT_DEPRECATED_WARNINGS FRAMELESS_LIBRARY
+
+INCLUDEPATH += $$PWD/api
 
 # 编译期插件依赖：自动导入 UiFramework 的 api/ 头文件路径与 UiFramework.lib
 DEPENDS = UiFramework
@@ -17,12 +19,17 @@ win32: LIBS += -luser32
 SOURCES += \
     FramelessManager.cpp \
     FramelessPlugin.cpp \
-    FramelessTitleBar.cpp
+    TitleBar.cpp
 
 HEADERS += \
     FramelessManager.h \
-    FramelessPlugin.h \
-    FramelessTitleBar.h
+    FramelessPlugin.h
+
+# 对外公开头：其他插件据此向标题栏挂控件
+INC_HEADERS = \
+    api\\Frameless_global.h \
+    api\\TitleBar.h \
+    api\\TitleBarProvider.h
 
 DISTFILES += Frameless.json
 

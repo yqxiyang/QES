@@ -1,5 +1,6 @@
 {
     "ui": true,
+    "style": "black",
     "plugins": {
         "UiFramework": true,
         "Frameless": true,

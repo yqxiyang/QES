@@ -1,0 +1,8 @@
+{
+    "name": "black",
+    "displayName": "暗夜蓝",
+    "description": "深蓝底色深色主题，适合长时间监控",
+    "author": "QES",
+    "version": "1.0",
+    "style": "styleBlack.css"
+}

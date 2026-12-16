@@ -30,6 +30,11 @@ void Subscriber::shutdown()
     }
 }
 
+bool Subscriber::isAccepting() const
+{
+    return m_dispatchState && m_dispatchState->isAccepting();
+}
+
 const std::shared_ptr<detail::SubscriberDispatchState>& Subscriber::dispatchState() const
 {
     return m_dispatchState;

@@ -2,6 +2,7 @@
 #define QES_FRAMELESS_MANAGER_H
 
 #include "UiManager.h"
+#include "TitleBarProvider.h"
 
 #include <QAbstractNativeEventFilter>
 #include <QMainWindow>
@@ -12,7 +13,7 @@ namespace ui { class AppWindow; }
 
 namespace frameless {
 
-class FramelessTitleBar;
+class TitleBar;
 
 /**
  * @brief 无边框窗口管理器（区域 id："frameless"）
@@ -27,11 +28,15 @@ class FramelessTitleBar;
  *     四边四角热区 → HTLEFT…HTBOTTOMRIGHT（系统接管 8 向缩放）；
  *   - 标题栏经 QMainWindow::setMenuWidget() 安装，菜单栏融合其中。
  *
+ * 同时实现 TitleBarProvider，供其它插件通过 manager("frameless") 取到标题栏
+ * 并挂载自定义控件（左侧区/右侧区/工具按钮/系统按钮定制）。
+ *
  * 卸载路径：析构/shutdown 先还原普通窗口（摘过滤器、还原菜单栏与窗口标志），
  * 保证不会在已卸载 DLL 上残留消息过滤器。
  */
 class FramelessManager : public QES::ui::UiManager,
-                         public QAbstractNativeEventFilter
+                         public QAbstractNativeEventFilter,
+                         public QES::frameless::TitleBarProvider
 {
 public:
     explicit FramelessManager(QES::ui::AppWindow* shell);
@@ -39,7 +44,10 @@ public:
 
     bool isEnabled() const;
 
-    /// UiManager：自身资源由 AppWindow 统一回收，无按 owner 分散资源
+    /// TitleBarProvider：当前标题栏，未启用时返回 nullptr
+    TitleBar* titleBar() const Q_DECL_OVERRIDE;
+
+    /// UiManager：回收某插件挂到标题栏上的控件
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
     void shutdown() Q_DECL_OVERRIDE;
 
@@ -53,7 +61,7 @@ private:
     void disable();
 
     QES::ui::AppWindow* m_window;
-    FramelessTitleBar* m_titleBar;
+    TitleBar*    m_titleBar;
     bool         m_enabled;
     Qt::WindowFlags m_oldFlags;
 };

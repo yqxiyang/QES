@@ -59,8 +59,6 @@ public:
 private:
     /// 把单个 Transport 的 Qt 信号转成 PB 事件
     void attachTransport(const QString& instanceName, HPN::INetworkTransport* transport);
-
-    bool m_shutdown; ///< 关闭后不再转发任何信号
 };
 
 #endif // HIGHPERFORMANCENETWORKBRIDGE_H

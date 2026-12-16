@@ -4,7 +4,11 @@
 #include <TinyLog/TinyLog.h>
 Test::Test()
 {
+    post_netCreate("UDP","UDP1");
 
+   HPN::TransportConfig cfg = HPN::TransportConfig::udp(1001,QString("127.0.0.1"));
+
+    post_netStart("UDP1",cfg);
 }
 
 int Test::add(int a, int b)
@@ -17,14 +21,21 @@ int Test::add(int a, int b)
 
 void Test::setText(const QString &txt)
 {
-    qDebug()<<Q_FUNC_INFO<<txt<<QThread::currentThreadId();
+
 }
 
-void Test::dataReceived(int c, const QByteArray &d)
+void Test::dataReceived(const QString &txt, QByteArray data, QString ip, quint16 prot)
 {
-        qDebug()<<Q_FUNC_INFO<<c<<d.toHex(' ');
-    TL::logText(d.toHex(' '));
+    qDebug()<<Q_FUNC_INFO<<txt<<data.toHex(' ')<<ip <<prot;
+
+    TL::logText(QString("recv :%1  from :(%2) %3:%4").arg(QString::fromLocal8Bit( data.toHex(' '))).arg(txt).arg(ip).arg(QString::number(prot)));
 }
+
+//void Test::dataReceived(int c, const QByteArray &d)
+//{
+//        qDebug()<<Q_FUNC_INFO<<c<<d.toHex(' ');
+//    TL::logText(d.toHex(' '));
+//}
 
 
 

@@ -19,6 +19,9 @@ INC_HEADERS += \
     Application.h\
     ClassRegistry.h \
     RuntimeConfig.h \
+    QssFileMonitor.h \
+    StyleCatalog.h \
+    Log.h \
     Reflection/Reflection.h \
     Reflection/TypeInfo.h \
     eventbus/MethodRegistry.h \
@@ -38,6 +41,7 @@ INC_HEADERS += \
 SOURCES += \
     Application.cpp \
     Plugin.cpp \
+    QssFileMonitor.cpp \
     eventbus/BusEvent.cpp \
     eventbus/EventStatistic.cpp \
     ClassLoader.cpp \
@@ -65,6 +69,8 @@ unix {
 !isEmpty(target.path): INSTALLS += target
 
 HEADERS += \
+    QssFileMonitor.h \
+    StyleCatalog.h \
     eventbus/EventBus.h \
     eventbus/DispatchLifetime.h \
     Log.h \

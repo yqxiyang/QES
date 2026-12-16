@@ -12,6 +12,7 @@ CONFIG += plugin c++11
 DEFINES += QT_DEPRECATED_WARNINGS
 
 # 网络库的公开头与导入库
+INCLUDEPATH += $$G_SOURCCE_ROOT/src/Libs/HighPerformanceNetwork/api
 LIBS += -lHighPerformanceNetwork -lTinyLog
 
 SOURCES += \

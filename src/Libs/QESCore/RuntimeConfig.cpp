@@ -1,12 +1,62 @@
 #include "RuntimeConfig.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QJsonValue>
 
 namespace QES {
+
+namespace {
+bool isPlatformDir(const QString& name)
+{
+    return name == QStringLiteral("win") || name == QStringLiteral("windows")
+        || name == QStringLiteral("linux") || name == QStringLiteral("mac");
+}
+
+bool isConfigDir(const QString& name)
+{
+    return name == QStringLiteral("debug") || name == QStringLiteral("release");
+}
+}
+
+QString RuntimeConfig::runtimeRoot()
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QDir dir(appDir);
+
+    // bin/win/debug → bin
+    if (isConfigDir(QFileInfo(appDir).fileName().toLower())) {
+        QDir parent = dir;
+        if (!parent.cdUp()) {
+            return appDir;
+        }
+        if (isPlatformDir(QFileInfo(parent.absolutePath()).fileName().toLower())) {
+            QDir root = parent;
+            if (root.cdUp()) {
+                return root.absolutePath();
+            }
+        }
+        return parent.absolutePath();
+    }
+
+    // bin/win → bin
+    if (isPlatformDir(QFileInfo(appDir).fileName().toLower())) {
+        if (dir.cdUp()) {
+            return dir.absolutePath();
+        }
+    }
+    return appDir;
+}
+
+QString RuntimeConfig::configFilePath()
+{
+    return QDir(runtimeRoot()).filePath(QStringLiteral("QESRuntime.json"));
+}
 
 RuntimeConfig* RuntimeConfig::getInstance()
 {
@@ -17,6 +67,7 @@ RuntimeConfig* RuntimeConfig::getInstance()
 
 RuntimeConfig::RuntimeConfig()
     : m_uiEnabled(true)
+    , m_styleFile(QStringLiteral("black"))
 {
 }
 
@@ -24,6 +75,7 @@ bool RuntimeConfig::load(const QString& filePath)
 {
     // 每次加载先恢复默认值：配置缺失/无效时等价于"全部启用"
     m_uiEnabled = true;
+    m_styleFile = QStringLiteral("black");
     m_disabledPlugins.clear();
 
     QFile file(filePath);
@@ -46,6 +98,8 @@ bool RuntimeConfig::load(const QString& filePath)
 
     const QJsonObject root = document.object();
     m_uiEnabled = root.value(QStringLiteral("ui")).toBool(true);
+    m_styleFile = root.value(QStringLiteral("style"))
+                      .toString(QStringLiteral("black")).trimmed();
 
     const QJsonObject plugins = root.value(QStringLiteral("plugins")).toObject();
     for (QJsonObject::const_iterator it = plugins.constBegin();
@@ -64,6 +118,11 @@ bool RuntimeConfig::load(const QString& filePath)
 bool RuntimeConfig::uiEnabled() const
 {
     return m_uiEnabled;
+}
+
+QString RuntimeConfig::styleFile() const
+{
+    return m_styleFile;
 }
 
 bool RuntimeConfig::isPluginEnabled(const QString& name, const QJsonObject& metaData) const

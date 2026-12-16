@@ -1,0 +1,7 @@
+{
+    "name" : "ThemePlugin",
+    "version" : "1.0.0",
+    "description" : "换肤插件：标题栏下拉切换 QSS 皮肤，支持新增皮肤热感知",
+    "requiresUi" : true,
+    "depends" : [ "UiFramework", "Frameless" ]
+}

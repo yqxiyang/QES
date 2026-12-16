@@ -64,7 +64,7 @@ void PluginManager::createAllPlugins()
         IPlugin* plugin =  loader->create();
         if(plugin->isSupported())
         {
-            qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
+//            qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
             // 名字与元数据随 start 一起注入，IPlugin 不再暴露 setter
             plugin->start(plgName, loader->metaData());
 

@@ -30,11 +30,26 @@ class QESCORE_EXPORT RuntimeConfig
 public:
     static RuntimeConfig* getInstance();
 
+    /**
+     * @brief 运行根目录（bin）
+     *
+     * 约定：可执行文件位于 bin/<平台>/<配置>/（如 bin/win/debug），
+     * 而样式等与操作系统无关的资源放在 bin 下，由本函数回退两级得到。
+     * 不符合该结构时退回可执行文件所在目录。
+     */
+    static QString runtimeRoot();
+
+    /// 运行配置文件路径：<bin>/QESRuntime.json
+    static QString configFilePath();
+
     /// 载入配置；文件不存在时恢复默认并返回 true，JSON 无效返回 false（仍保持默认全开）
     bool load(const QString& filePath);
 
     /// 界面总开关（ui 字段，默认 true）
     bool uiEnabled() const;
+
+    /// 启动皮肤 id（style 字段，对应 <bin>/style/<id> 目录），默认 black；"none" 表示不套样式
+    QString styleFile() const;
 
     /**
      * @brief isPluginEnabled 判断插件是否允许加载
@@ -49,6 +64,7 @@ private:
     RuntimeConfig& operator=(const RuntimeConfig&);
 
     bool m_uiEnabled;
+    QString m_styleFile;
     QSet<QString> m_disabledPlugins;
 };
 

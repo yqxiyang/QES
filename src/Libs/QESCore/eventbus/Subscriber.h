@@ -44,6 +44,14 @@ public:
      */
     void shutdown();
 
+    /**
+     * @brief 是否仍在接收事件
+     * @return false 表示已经 shutdown（或正在关闭中）
+     * @note 只读查询，不改变派发语义；不要放进每个事件的热路径分支，
+     *       它只用于收尾判断、调试与日志。
+     */
+    bool isAccepting() const;
+
     /// 内部派发入口：共享的是生命周期控制块，不是 Subscriber 所有权。
     const std::shared_ptr<detail::SubscriberDispatchState>& dispatchState() const;
 

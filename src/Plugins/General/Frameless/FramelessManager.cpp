@@ -1,6 +1,6 @@
 #include "FramelessManager.h"
 
-#include "FramelessTitleBar.h"
+#include "TitleBar.h"
 #include "AppWindow.h"
 #include "WindowManager.h"
 
@@ -27,6 +27,9 @@ FramelessManager::FramelessManager(QES::ui::AppWindow* shell)
 FramelessManager::~FramelessManager()
 {
     disable();
+    if (TitleBarProvider::instance() == this) {
+        TitleBarProvider::setInstance(nullptr);
+    }
 }
 
 bool FramelessManager::isEnabled() const
@@ -43,7 +46,7 @@ void FramelessManager::enable()
     m_oldFlags = m_window->windowFlags();
 
     // 标题栏融合菜单栏：菜单仍是同一个 QMenuBar 对象，MenuManager 无感知
-    m_titleBar = new FramelessTitleBar(m_window);
+    m_titleBar = new TitleBar(m_window);
     m_titleBar->embedMenuBar(m_window->menuBar());
     m_window->setMenuWidget(m_titleBar);
 
@@ -63,6 +66,7 @@ void FramelessManager::enable()
 #endif
 
     m_enabled = true;
+    TitleBarProvider::setInstance(this);
 }
 
 void FramelessManager::disable()
@@ -92,9 +96,16 @@ void FramelessManager::disable()
     m_window->show();
 }
 
+TitleBar* FramelessManager::titleBar() const
+{
+    return m_titleBar;
+}
+
 void FramelessManager::removeByOwner(const QString& owner)
 {
-    Q_UNUSED(owner);
+    if (m_titleBar) {
+        m_titleBar->removeByOwner(owner);
+    }
 }
 
 void FramelessManager::shutdown()

@@ -1,26 +1,25 @@
 #include "HighPerformanceNetworkBridge.h"
 
-#include "HighPerformanceNetwork/NetworkManager.h"
+#include "NetworkManager.h"
 
 #include <QDebug>
 
 HighPerformanceNetworkBridge::HighPerformanceNetworkBridge(QObject* parent)
     : QObject(parent)
-    , m_shutdown(false)
 {
     HPN::NetworkManager* manager = HPN::NetworkManager::instance();
 
     // 管理器自身的拓扑变化，直接转成 PB 事件
     QObject::connect(manager, &HPN::NetworkManager::transportCreated,
                      this, [this](const QString& name, const QString& type) {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netTransportCreated(name, type);
     });
     QObject::connect(manager, &HPN::NetworkManager::transportDestroyed,
                      this, [this](const QString& name) {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netTransportDestroyed(name);
@@ -29,17 +28,15 @@ HighPerformanceNetworkBridge::HighPerformanceNetworkBridge(QObject* parent)
 
 HighPerformanceNetworkBridge::~HighPerformanceNetworkBridge()
 {
-    // shutdownBridge 应由所有者（插件）在派生类析构前显式调用；
-    // 这里兜底再调一次，避免漏调时仍有事件进入。
+    // 所有者应已显式调用 shutdownBridge；这里兜底再调一次，避免漏调时仍有事件进入
     shutdownBridge();
 }
 
 void HighPerformanceNetworkBridge::shutdownBridge()
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
-    m_shutdown = true;
 
     // 先禁掉自家事件入口，再断开所有 Qt 连接
     QES::Subscriber::shutdown();
@@ -60,28 +57,28 @@ void HighPerformanceNetworkBridge::attachTransport(const QString& instanceName,
     QObject::connect(transport, &HPN::INetworkTransport::dataReceived,
                      this, [this, name](const QByteArray& data,
                                         const QString& peerAddress, quint16 peerPort) {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netDataReceived(name, data, peerAddress, peerPort);
     });
     QObject::connect(transport, &HPN::INetworkTransport::errorOccurred,
                      this, [this, name](const QString& errorString) {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netError(name, errorString);
     });
     QObject::connect(transport, &HPN::INetworkTransport::started,
                      this, [this, name]() {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netStarted(name);
     });
     QObject::connect(transport, &HPN::INetworkTransport::stopped,
                      this, [this, name]() {
-        if (m_shutdown) {
+        if (!isAccepting()) {
             return;
         }
         post_netStopped(name);
@@ -93,7 +90,7 @@ void HighPerformanceNetworkBridge::attachTransport(const QString& instanceName,
 void HighPerformanceNetworkBridge::onNetCreate(const QString& type,
                                                const QString& instanceName)
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
 
@@ -109,7 +106,7 @@ void HighPerformanceNetworkBridge::onNetCreate(const QString& type,
 
 void HighPerformanceNetworkBridge::onNetDestroy(const QString& instanceName)
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
     HPN::NetworkManager::instance()->destroyTransport(instanceName);
@@ -118,7 +115,7 @@ void HighPerformanceNetworkBridge::onNetDestroy(const QString& instanceName)
 void HighPerformanceNetworkBridge::onNetStart(const QString& instanceName,
                                               const HPN::TransportConfig& config)
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
 
@@ -129,7 +126,7 @@ void HighPerformanceNetworkBridge::onNetStart(const QString& instanceName,
 
 void HighPerformanceNetworkBridge::onNetStop(const QString& instanceName)
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
     HPN::NetworkManager::instance()->stopTransport(instanceName);
@@ -138,7 +135,7 @@ void HighPerformanceNetworkBridge::onNetStop(const QString& instanceName)
 void HighPerformanceNetworkBridge::onNetSend(const QString& instanceName,
                                              const QByteArray& data)
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
 
@@ -149,7 +146,7 @@ void HighPerformanceNetworkBridge::onNetSend(const QString& instanceName,
 
 void HighPerformanceNetworkBridge::onNetStopAll()
 {
-    if (m_shutdown) {
+    if (!isAccepting()) {
         return;
     }
     HPN::NetworkManager::instance()->stopAll();
