@@ -121,6 +121,10 @@ void HighPerformanceNetworkBridge::onNetStart(const QString& instanceName,
 
     if (!HPN::NetworkManager::instance()->startTransport(instanceName, config)) {
         post_netError(instanceName, QStringLiteral("start transport failed"));
+
+    }
+    else{
+
     }
 }
 

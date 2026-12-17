@@ -94,3 +94,9 @@ LowerPCSerailConfig.json
 # 本地性能基准程序（不入库）
 src/Apps/CoreBenchmark/
 src/Apps/CoreBenchmarkPlugin/
+
+# 测试插件仅在本地保留，不入库；正式插件放 General（基础）/ Business（业务）
+src/Plugins/TestPlugins/
+
+# WorkBuddy 本地会话数据
+.workbuddy/

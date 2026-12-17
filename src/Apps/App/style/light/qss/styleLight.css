@@ -504,6 +504,27 @@ QToolButton#QESThemeButton1::menu-indicator
 image:none;
 width:0px;
 }
+
+/* 设置按钮（SettingsPlugin） */
+QToolButton#QESSettingsButton
+{
+background:transparent;
+border:1px solid transparent;
+border-radius:5px;
+padding:2px;
+}
+
+QToolButton#QESSettingsButton:hover
+{
+background:#cfe6f8;
+border:1px solid #6fb0dd;
+}
+
+QToolButton#QESSettingsButton:pressed
+{
+background:#b6d9f2;
+border:1px solid #3d8cc4;
+}
 /*-----------------------------------------------------------标题栏背景设置----------------------------------------------------------------*/
 
 

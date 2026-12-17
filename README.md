@@ -391,7 +391,7 @@ QES/
 │   │   └── ClassRegistry.*  插件级类注册表与 REG 宏
 │   ├── Apps/App/            最小宿主示例（QES::Application）
 │   ├── Apps/Launcher/       Windows 启动器（读 config.ini）
-│   └── Plugins/             插件示例工程（以 Plugins.pro 的 SUBDIRS 为准）
+│   └── Plugins/             插件工程：General（基础构建）/ Business（业务）；TestPlugins 仅本地测试，不入库
 ├── bin/<os>/<mode>/         可执行文件、QESCore.dll、plugins/
 ├── lib/<os>/<mode>/         导入库、PDB 符号
 ├── include/Libs/QESCore/    构建时拷贝的公共头
@@ -428,9 +428,10 @@ QES/
 5. **Linux 大小写与头文件前缀**
    - 头文件实际拷贝到 `include/Libs/QESCore`，而 `common_base.prf` 的 `INCLUDEPATH` 写的是 `include/libs` / `include/libs/QESCore`；
    - Windows 大小写不敏感通常能编，Linux 上请把两者统一，并确认 `#include <QESCore/...>` 的前缀与目录布局一致（例如补 `INCLUDEPATH += $$G_INC_ROOT/Libs`，或统一改用 `Libs` 命名）。
-6. **`.gitignore` 忽略了 `src/Plugins/`**
-   - 新增插件目录默认不会进 git；需要 `git add -f src/Plugins/YourPlugin`；
-   - 同时保证 `Plugins.pro` 的 `SUBDIRS` 与磁盘目录一致，否则 qmake 会报找不到子工程。
+6. **插件目录约定**
+   - `src/Plugins/General/` 是基础构建插件（UiFramework / Settings / Log 等），`src/Plugins/Business/` 是业务插件；
+   - `src/Plugins/TestPlugins/` 只作本地测试，已从 git 移除并由 `.gitignore` 忽略，也不参与 `Plugins.pro` 的 `SUBDIRS`；
+   - 新增正式插件请放进 General 或 Business，并同步对应的 `.pro` 的 `SUBDIRS`，否则 qmake 不会构建它。
 
 ### 产物与运行目录
 

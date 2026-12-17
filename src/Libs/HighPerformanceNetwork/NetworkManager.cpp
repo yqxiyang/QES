@@ -12,12 +12,14 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QTimer>
+#include <QThreadPool>
+#include <QTime>
 namespace HPN {
 
 
- const char* UDP      = ("UDP");
- const char* TCPClient= ("TCP_Client");
- const char*  TCPServer= ("TCP_Server");
+const char*    UDP      = ("UDP");
+const char*    TCPClient= ("TCP_Client");
+const char*    TCPServer= ("TCP_Server");
 NetworkManager* NetworkManager::instance()
 {
     static NetworkManager networkManagerInstance;
@@ -141,10 +143,10 @@ bool NetworkManager::startTransport(const QString& name, const TransportConfig& 
     }
 
     // 跨线程安全调用（Transport 在工作线程中执行 start）
-    bool result = false;
-    QMetaObject::invokeMethod(t, [t, cfg, &result]() {
-        result = t->start(cfg);
-    }, Qt::BlockingQueuedConnection);
+    bool result = true;
+    QMetaObject::invokeMethod(t, [t, cfg]() {
+            t->start(cfg);
+        }, Qt::QueuedConnection);
 
     return result;
 }
@@ -164,10 +166,10 @@ qint64 NetworkManager::send(const QString& name, const QByteArray& data)
         return -1;
 
     // 跨线程安全调用
-    qint64 result = -1;
-    QMetaObject::invokeMethod(t, [t, data, &result]() {
-        result = t->send(data);
-    }, Qt::BlockingQueuedConnection);
+    qint64 result = 1;
+    QMetaObject::invokeMethod(t, [t, data]() {
+            t->send(data);
+        }, Qt::QueuedConnection);
 
     return result;
 }

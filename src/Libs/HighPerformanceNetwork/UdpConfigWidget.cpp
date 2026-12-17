@@ -66,7 +66,7 @@ QWidget* UdpConfigWidget::createCustomSection(QWidget* parent)
 TransportConfig UdpConfigWidget::getConfig() const
 {
     TransportConfig cfg;
-    cfg.transportType = QStringLiteral("UDP");
+    cfg.transportType = QString(UDP);
     cfg.localAddress  = m_localAddressCombo->currentData().toString();
     cfg.localPort     = static_cast<quint16>(m_localPortSpin->value());
     cfg.remoteAddress = m_remoteAddressEdit->text().trimmed();

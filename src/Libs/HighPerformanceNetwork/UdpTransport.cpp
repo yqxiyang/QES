@@ -7,6 +7,7 @@
 #include "UdpTransport.h"
 #include "TransportRegistry.h"
 #include <QTimer>
+#include <QTime>
 namespace HPN {
 // ==================== 自动注册 ====================
 // 模块加载时自动将 UdpTransport 注册到 TransportRegistry
@@ -202,6 +203,7 @@ qint64 UdpTransport::sendInternal(const QByteArray& data, const QHostAddress& ad
         m_pendingPort = port;
         return 0;
     }
+
 
     // 直接发送
     qint64 written = m_socket->writeDatagram(data, addr, port);
