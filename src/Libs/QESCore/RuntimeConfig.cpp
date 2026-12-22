@@ -71,7 +71,7 @@ RuntimeConfig* RuntimeConfig::getInstance()
 
 RuntimeConfig::RuntimeConfig()
     : m_uiEnabled(true)
-    , m_styleFile(QStringLiteral("black"))
+//    , m_styleFile(QStringLiteral("black"))
     , m_threadPoolSize(0)
 {
 }
@@ -80,7 +80,7 @@ bool RuntimeConfig::load(const QString& filePath)
 {
     // 每次加载先恢复默认值：配置缺失/无效时等价于"全部启用"
     m_uiEnabled = true;
-    m_styleFile = QStringLiteral("black");
+//    m_styleFile = QStringLiteral("black");
     m_threadPoolSize = 0;
     m_plugins = QJsonObject();
     m_disabledPlugins.clear();
@@ -105,8 +105,8 @@ bool RuntimeConfig::load(const QString& filePath)
 
     const QJsonObject root = document.object();
     m_uiEnabled = root.value(QStringLiteral("ui")).toBool(true);
-    m_styleFile = root.value(QStringLiteral("style"))
-                      .toString(QStringLiteral("black")).trimmed();
+//    m_styleFile = root.value(QStringLiteral("style"))
+//                      .toString(QStringLiteral("black")).trimmed();
     m_threadPoolSize = root.value(QStringLiteral("threadPoolSize")).toInt(0);
 
     const QJsonObject plugins = root.value(QStringLiteral("plugins")).toObject();

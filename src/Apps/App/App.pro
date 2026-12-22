@@ -33,14 +33,10 @@ else: unix:!android: target.path = /opt/$${TARGET}/bin
 
 DISTFILES += QESRuntime.json
 
-# ---------- 运行资源同步 ----------
-# bin 是与操作系统无关的配置/资源根目录：构建后把源码下的皮肤包同步过去，
-# 不需要手工复制。QESRuntime.json 已存在时不动它（保留运行期选择的皮肤）。
+# ---------- 运行配置同步 ----------
+# bin 是与操作系统无关的配置/资源根目录；QESRuntime.json 已存在时不动它
+# （保留运行期选择的皮肤）。皮肤包改由 ThemePlugin 自带并同步到 <bin>/style。
 win32 {
-    QES_STYLE_SRC = $$shell_path($$PWD/style)
-    QES_STYLE_DST = $$shell_path($$G_BIN_ROOT/style)
-    QMAKE_POST_LINK += $$quote(xcopy /E /Y /I \"$${QES_STYLE_SRC}\" \"$${QES_STYLE_DST}\\ \" $$escape_expand(\n\t))
-
     !exists($$G_BIN_ROOT/QESRuntime.json) {
         QES_CFG_DST = $$shell_path($$G_BIN_ROOT/QESRuntime.json)
         QMAKE_POST_LINK += $$quote(xcopy /Y \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))
@@ -48,11 +44,6 @@ win32 {
 }
 
 unix {
-    QES_STYLE_SRC = $$shell_path($$PWD/style)
-    QES_STYLE_DST = $$shell_path($$G_BIN_ROOT/style)
-    QMAKE_POST_LINK += mkdir -p \"$${QES_STYLE_DST}\" $$escape_expand(\n\t)
-    QMAKE_POST_LINK += $$quote(cp -a \"$${QES_STYLE_SRC}/.\" \"$${QES_STYLE_DST}/\" $$escape_expand(\n\t))
-
     !exists($$G_BIN_ROOT/QESRuntime.json) {
         QES_CFG_DST = $$shell_path($$G_BIN_ROOT/QESRuntime.json)
         QMAKE_POST_LINK += $$quote(cp -f \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))

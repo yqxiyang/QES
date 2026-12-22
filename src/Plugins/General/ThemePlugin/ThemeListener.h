@@ -30,8 +30,9 @@ class ThemeListener : public QObject,
     Q_OBJECT
 
     ON(qssChanged, onQssChanged)
-    ON(qssError, onQssError)
+    ON(qssError,   onQssError)
 
+    PB(qssSetStyleDir,QString)
 public:
     explicit ThemeListener(QObject* parent = nullptr);
     ~ThemeListener() Q_DECL_OVERRIDE;

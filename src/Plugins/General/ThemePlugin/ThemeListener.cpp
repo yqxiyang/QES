@@ -12,10 +12,72 @@
 #include <QESCore/StyleCatalog.h>
 #include <QESCore/RuntimeConfig.h>
 #include <QESCore/Log.h>
-
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
 namespace {
 const char* const kStyleNone = "none";
+
+
+
+/// 把编译进二进制的皮肤资源（qrc 前缀 /style）递归释放到运行目录。
+/// 返回实际写入数；内容相同则跳过，避免每次启动都触发文件变更。
+void deployStyleResources(const QDir& src, const QString& dstPath, int& written)
+{
+    const QFileInfoList entries =
+        src.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo& e : entries) {
+        const QString target = QDir(dstPath).filePath(e.fileName());
+        if (e.isDir()) {
+            if (QDir().mkpath(target)) {
+                deployStyleResources(QDir(e.filePath()), target, written);
+            }
+            continue;
+        }
+        QFile in(e.filePath());
+        if (!in.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const QByteArray data = in.readAll();
+        QFile out(target);
+        if (out.exists() && out.open(QIODevice::ReadOnly)) {
+            const bool same = (out.readAll() == data);
+            out.close();
+            if (same) {
+                continue;
+            }
+        }
+        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            out.write(data);
+            ++written;
+        }
+    }
 }
+
+/// 启动时把皮肤包补齐到 <运行根>/style：Launcher.exe 可指定任意 workspace，
+/// 构建期拷贝覆盖不到，故在运行时按 RuntimeConfig::runtimeRoot() 定位。
+int installStyleResources(const QString& styleDir)
+{
+    const QDir src(QStringLiteral(":/style"));
+    if (!src.exists()) {
+        return 0;
+    }
+    if (!QDir().mkpath(styleDir)) {
+        QES_LOGW("qss res: cannot create style dir %s", styleDir.toUtf8().constData());
+        return 0;
+    }
+    int written = 0;
+    deployStyleResources(src, styleDir, written);
+    return written;
+}
+
+
+
+}
+
+
+
+
 
 ThemeListener::ThemeListener(QObject* parent)
     : QObject(parent)
@@ -76,13 +138,28 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
         m_current = catalog->currentStyle();
     }
 
+
+    const QString rootDir = QES::RuntimeConfig::runtimeRoot();
+    const QString styleDir = QDir(rootDir).filePath(QStringLiteral("style"));
+
+    // 每次启动都从资源补齐到运行目录，保证 Launcher 指定的 workspace 首屏有皮肤
+    const int installed = installStyleResources(styleDir);
+    if (installed > 0) {
+        QES_LOGD("qss res installed: %d file(s) -> %s", installed,
+                 styleDir.toUtf8().constData());
+    }
+
+    invoke_qssSetStyleDir(styleDir);
+
+
+    rebuildMenu();
+
     // defaultStyle 非空时覆盖全局启动皮肤（由插件参数指定）
-    const QString defaultStyle = param<QString>("defaultStyle");
+    const QString defaultStyle = param<QString>("defaultStyle","light");
     if (!defaultStyle.isEmpty()) {
         applyStyle(defaultStyle);
     }
 
-    rebuildMenu();
     QES_LOGD("ThemePlugin: 换肤按钮已就位, 可用皮肤=%d, 当前=%s",
              catalog ? catalog->availableStyles().size() : 0,
              m_current.toUtf8().constData());
@@ -138,6 +215,7 @@ void ThemeListener::applyStyle(const QString& styleId)
 {
     m_current = styleId;
     // 由 QssFileMonitor 落盘并应用，本插件只发事件
+    setParam("defaultStyle",styleId);
     postEvent("qssSwitch", styleId);
 }
 

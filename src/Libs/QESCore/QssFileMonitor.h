@@ -60,6 +60,8 @@ class QESCORE_EXPORT QssFileMonitor : public QFileSystemWatcher,
     ON(qssSwitch, onQssSwitch)
     ON(qssReload, onQssReload)
 
+    ON(qssSetStyleDir , setStyleDirectory)
+
     PB(qssChanged, QString)
     PB(qssError, QString)
 
@@ -120,7 +122,7 @@ private:
     void onQssReload();
 
     bool applyFromFile(const QString& path, bool persist, const QString& styleId);
-    bool writeStyleToConfig(const QString& styleId);
+//    bool writeStyleToConfig(const QString& styleId);
     QString skinCssPath(const QString& styleId) const;
     QJsonObject skinMeta(const QString& styleId) const;
     void reportError(const QString& message);

@@ -52,9 +52,9 @@ QssFileMonitor::QssFileMonitor(QObject* parent)
     : QFileSystemWatcher(parent)
     , m_shutdown(false)
 {
-    const QString rootDir = QES::RuntimeConfig::runtimeRoot();
+
     // 皮肤根目录：<bin>/style，其下每个子目录是一个完整皮肤
-    m_styleDir = QDir(rootDir).filePath(QStringLiteral("style"));
+    m_styleDir = "";
     m_configPath = QES::RuntimeConfig::configFilePath();
 
     connect(this, &QFileSystemWatcher::fileChanged,
@@ -187,6 +187,12 @@ bool QssFileMonitor::applyStyle(const QString& styleId, bool persist)
 
 bool QssFileMonitor::applyStyleFromConfig()
 {
+
+    // 资源目录可能是本次才创建的，补上根目录监听
+    if (QFileInfo(m_styleDir).isDir()) {
+        addPath(m_styleDir);
+    }
+
     const QString style = QES::RuntimeConfig::getInstance()->styleFile();
     QES_LOGD("qss config: style=%s dir=%s", style.toUtf8().constData(),
              m_styleDir.toUtf8().constData());
@@ -209,9 +215,6 @@ void QssFileMonitor::clearStyle(bool persist)
     m_currentStyle.clear();
     m_currentPath.clear();
 
-    if (persist) {
-        writeStyleToConfig(QString::fromLatin1(kStyleNone));
-    }
     emit styleChanged(QString());
     post_qssChanged(QString());
 }
@@ -256,9 +259,7 @@ bool QssFileMonitor::applyFromFile(const QString& path, bool persist, const QStr
         m_watchedFiles.append(path);
     }
 
-    if (persist) {
-        writeStyleToConfig(m_currentStyle);
-    }
+
     emit styleChanged(m_currentStyle);
     post_qssChanged(m_currentStyle);
     return true;
@@ -394,26 +395,26 @@ QJsonObject QssFileMonitor::skinMeta(const QString& styleId) const
     return document.isObject() ? document.object() : QJsonObject();
 }
 
-bool QssFileMonitor::writeStyleToConfig(const QString& styleId)
-{
-    QJsonObject root;
-    QFile file(m_configPath);
-    if (file.open(QIODevice::ReadOnly)) {
-        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-        if (document.isObject()) {
-            root = document.object();
-        }
-        file.close();
-    }
-    root.insert(QStringLiteral("style"), styleId);
+//bool QssFileMonitor::writeStyleToConfig(const QString& styleId)
+//{
+//    QJsonObject root;
+//    QFile file(m_configPath);
+//    if (file.open(QIODevice::ReadOnly)) {
+//        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+//        if (document.isObject()) {
+//            root = document.object();
+//        }
+//        file.close();
+//    }
+//    root.insert(QStringLiteral("style"), styleId);
 
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        qWarning() << "QSS 样式无法写回配置:" << m_configPath;
-        return false;
-    }
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    return true;
-}
+//    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+//        qWarning() << "QSS 样式无法写回配置:" << m_configPath;
+//        return false;
+//    }
+//    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+//    return true;
+//}
 
 void QssFileMonitor::reportError(const QString& message)
 {

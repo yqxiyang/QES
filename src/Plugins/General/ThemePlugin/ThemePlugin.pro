@@ -28,3 +28,8 @@ unix {
     target.path = $$[QT_INSTALL_PLUGINS]/generic
 }
 !isEmpty(target.path): INSTALLS += target
+
+# ---------- 皮肤资源 ----------
+# style/ 下整套皮肤包作为 qrc 资源编译进插件；启动时由 QssFileMonitor
+# 按 RuntimeConfig::runtimeRoot() 释放到 <运行根>/style，适配 Launcher 的 workspace。
+RESOURCES += style/style.qrc

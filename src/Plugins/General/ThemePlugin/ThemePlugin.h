@@ -35,7 +35,7 @@ public:
 protected:
     QES::ui::AppWindowListener* createListener() Q_DECL_OVERRIDE;
 private:
-    QString    m_defaultStyle = QString();
+    QString    m_defaultStyle = QStringLiteral("light");
     bool       m_showNoneEntry = true;
     QString    m_noneEntryText = QStringLiteral("恢复默认样式");
     QString    m_buttonToolTip = QStringLiteral("切换皮肤");

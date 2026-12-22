@@ -94,6 +94,18 @@ public:
     }
 
     /**
+     * @brief setParam  设置本插件的配置参数
+     * @param name      Q_PROPERTY 属性名（与 plugins.<name> 下的配置键一致）
+     * @param param     属性值
+     * @return          设置成功返回 true 否则 false
+     */
+    template <typename T>
+    bool setParam(const char* name ,T param)
+    {
+        return m_plugin->setProperty(name,QVariant::fromValue<T>(param));
+    }
+
+    /**
      * @brief 设置资源归属名
      * @param owner 归属名（插件 json name），为空表示不随插件卸载回收
      */

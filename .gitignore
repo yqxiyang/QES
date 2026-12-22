@@ -91,9 +91,11 @@ bin/
 # 插件运行时生成的本地配置
 LowerPCSerailConfig.json
 
-# 本地性能基准程序（不入库）
+# 本地性能基准程序与 Qt 翻译文件（不入库）
 src/Apps/CoreBenchmark/
 src/Apps/CoreBenchmarkPlugin/
+CoreBenchmarkPlugin/
+translations/
 
 # 测试插件仅在本地保留，不入库；正式插件放 General（基础）/ Business（业务）
 src/Plugins/TestPlugins/
