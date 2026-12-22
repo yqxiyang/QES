@@ -1,4 +1,5 @@
 #include "NetworkSettingsPage.h"
+#include "HighPerformanceNetworkPlugin.h"
 
 #include "SettingsPage.h"
 
@@ -45,6 +46,7 @@ bool NetworkSettingsController::isNetType(const QString& type)
 NetworkSettingsController::NetworkSettingsController(const QString& owner, QObject* parent)
     : QObject(parent)
     , m_owner(owner)
+    , m_factory(qobject_cast<HighPerformanceNetworkPlugin*>(parent))
 {
     HPN::NetworkManager* mgr = HPN::NetworkManager::instance();
     connect(mgr, &HPN::NetworkManager::transportCreated,
@@ -101,6 +103,11 @@ void NetworkSettingsController::refresh()
 // ============================================================================
 // NetworkSettingsPageFactory
 // ============================================================================
+
+NetworkSettingsPageFactory::NetworkSettingsPageFactory(HighPerformanceNetworkPlugin* plugin)
+    : m_plugin(plugin)
+{
+}
 
 QWidget* NetworkSettingsPageFactory::create(QWidget* parent)
 {
@@ -182,9 +189,10 @@ QWidget* NetworkSettingsPageFactory::create(QWidget* parent)
                          stack->setCurrentWidget(cfg);
                      });
 
-    // 应用：以新配置重启所选传输（先停后启）
+    // 应用：以新配置重启所选传输（先停后启），并把改动写回插件 params
+    HighPerformanceNetworkPlugin* plugin = m_plugin;
     QObject::connect(applyBtn, &QPushButton::clicked, right,
-                     [list, stack, mgr, page]() {
+                     [list, stack, mgr, page, plugin]() {
                          QListWidgetItem* cur = list->currentItem();
                          if (!cur) {
                              return;
@@ -201,6 +209,21 @@ QWidget* NetworkSettingsPageFactory::create(QWidget* parent)
                          if (!mgr->startTransport(name, newCfg)) {
                              QMessageBox::warning(page, QStringLiteral("应用失败"),
                                                   QStringLiteral("传输 %1 以新配置启动失败").arg(name));
+                             return;
+                         }
+                         // 配置界面改动以 name 为 key 写回 params：下次启动用新配置
+                         if (plugin) {
+                             HPN::TransportConfig stored = newCfg;
+                             const HPN::TransportConfig old = plugin->paramFor(name);
+                             if (!old.transportType.isEmpty()) {
+                                 stored.transportType = old.transportType;
+                             } else if (stored.transportType.isEmpty()) {
+                                 stored.transportType = t->transportType();
+                             }
+                             if (!old.extra.isEmpty()) {
+                                 stored.extra = old.extra;
+                             }
+                             plugin->upsertParam(name, stored);
                          }
                      });
 

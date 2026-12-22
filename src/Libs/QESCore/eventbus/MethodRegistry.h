@@ -328,6 +328,13 @@ T* Singleton<T>::getInstance()
         return invokeEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route(),\
                            QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));   \
     }                                                                        \
+    QES::AnyType call_##eventName(                                         \
+        QES_PP_FOR_EACH_I(QES_PB_PARAM, _, __VA_ARGS__)                      \
+    )                                                                        \
+    {                                                                        \
+        return invokeDirect(QES_METHOD_CONCAT(QesPublish_, eventName)::route(),\
+                           QES_PP_FOR_EACH_I(QES_PB_ARG, _, __VA_ARGS__));   \
+    }                                                                        \
     QES_PB_REGISTER(eventName, N)
 
 // 无参数事件：post_/invoke_ 无参，args 为空 tuple
@@ -350,6 +357,10 @@ T* Singleton<T>::getInstance()
     QES::AnyType invoke_##eventName()                                        \
     {                                                                        \
         return invokeEvent(QES_METHOD_CONCAT(QesPublish_, eventName)::route());\
+    }                                                                        \
+    QES::AnyType call_##eventName()                                        \
+    {                                                                        \
+        return invokeDirect(QES_METHOD_CONCAT(QesPublish_, eventName)::route());\
     }                                                                        \
     QES_PB_REGISTER(eventName, N)
 

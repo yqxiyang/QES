@@ -104,8 +104,4 @@ private:
 };
 }
 
-#ifndef QES__ANYTYPE
-#define QES__ANYTYPE
-#endif
-
 #endif // QESANYTYPE_H

@@ -69,6 +69,13 @@ public:
      */
     EventBus* bus() const;
 
+protected:
+    /// 由框架基类指定总线（ServiceModule/GuiModule 用），默认构造仍绑当前线程
+    explicit Subscriber(EventBus* bus);
+
+    /// 从总线摘除订阅并置空 m_bus；供需要在 release 前脱离总线的派生类调用
+    void detachFromBus();
+
 private:
     EventBus* m_bus; ///< 构造时登记的总线，决定 handler 的执行线程
     std::shared_ptr<detail::SubscriberDispatchState> m_dispatchState;

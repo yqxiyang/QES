@@ -1,13 +1,4 @@
 {
     "ui": true,
     "style": "black",
-    "plugins": {
-        "UiFramework": true,
-        "Frameless": true,
-        "LogPlugin": true,
-        "UiDemo": true,
-        "DemoTest": true,
-        "Plugin1": true,
-        "Plugin2": true
-    }
 }

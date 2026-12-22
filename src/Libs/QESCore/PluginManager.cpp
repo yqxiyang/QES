@@ -64,7 +64,11 @@ void PluginManager::createAllPlugins()
         IPlugin* plugin =  loader->create();
         if(plugin->isSupported())
         {
-//            qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
+            qDebug() << "load success:" <<loader->pluginPath()<<plugin<<loader->pluginName()<<loader->metaData();
+            // 记录 QObject* 供退出时统一回写：子类重写 closed() 也不会漏
+            if (QObject* obj = dynamic_cast<QObject*>(plugin)) {
+                m_pluginObjects.insert(plgName, obj);
+            }
             // 名字与元数据随 start 一起注入，IPlugin 不再暴露 setter
             plugin->start(plgName, loader->metaData());
 
@@ -220,11 +224,17 @@ void PluginManager::destroy()
     // 例如 UiFramework 作为依赖最先加载，其 AppWindow 最后析构，
     // 其他插件 closed() 里的 removeByOwner/UI 还原才有存活的操作对象。
     for (int i = m_loadOrder.size() - 1; i >= 0; --i) {
-        SharedPlgLoader loader = m_loaders.take(m_loadOrder.at(i));
+        const QString name = m_loadOrder.at(i);
+        // 派生类对象完整存活时收集属性回写：不能放进 ~Plugin()/closed()
+        if (QObject* obj = m_pluginObjects.take(name)) {
+            RuntimeConfig::getInstance()->savePluginArgs(obj, name);
+        }
+        SharedPlgLoader loader = m_loaders.take(name);
         // loader 离开作用域且无人持有时析构，触发插件 closed() 与 DLL 卸载
     }
     m_loadOrder.clear();
     m_loaders.clear();
+    m_pluginObjects.clear();
 }
 
 PluginManager *PluginManager::getInstance(){

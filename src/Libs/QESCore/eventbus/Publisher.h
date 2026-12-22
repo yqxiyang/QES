@@ -51,6 +51,20 @@ public:
     }
 
     /**
+     * @brief 直接调用：忽略目标归属线程，在当前线程同步执行完 handler
+     * @warning 绕过归属线程，调用方自行保证线程安全（非 GUI 线程调 GUI 对象用）
+     */
+    template<typename ... Args>
+    AnyType invokeDirect(const std::string& pubName, Args&&... args){
+        return invokeDirectImpl(makeEvent(pubName, std::forward<Args>(args)...));
+    }
+
+    template<typename ... Args>
+    AnyType invokeDirect(const RouteToken& route, Args&&... args){
+        return invokeDirectImpl(makeEvent(route, std::forward<Args>(args)...));
+    }
+
+    /**
      * @brief 定向发布：只投递给能 dynamic_cast 到 Target 的订阅者
      * @tparam Target 接收者类型，派生类实例同样命中
      * @code
@@ -123,6 +137,7 @@ private:
     AnyType requestEventImpl(std::shared_ptr<EventBase> base,
                              std::chrono::milliseconds timeout,
                              const SubscriberFilter& filter);
+    AnyType invokeDirectImpl(std::shared_ptr<EventBase> base);
 };
 
 

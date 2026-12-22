@@ -13,12 +13,25 @@ Subscriber::Subscriber()
     m_bus->addSubObject(this);
 }
 
+Subscriber::Subscriber(EventBus* bus)
+    : m_bus(bus ? bus : EventBusManager::getCurrentEventBus())
+    , m_dispatchState(std::make_shared<detail::SubscriberDispatchState>(this))
+{
+    m_bus->addSubObject(this);
+}
+
+void Subscriber::detachFromBus()
+{
+    if (m_bus) {
+        m_bus->removeSubObject(this);
+        m_bus = 0;
+    }
+}
+
 Subscriber::~Subscriber()
 {
     shutdown();
-    if (m_bus) {
-        m_bus->removeSubObject(this);
-    }
+    detachFromBus();
 
     QES_LOGD("destroy subscriber %p", static_cast<void*>(this));
 }

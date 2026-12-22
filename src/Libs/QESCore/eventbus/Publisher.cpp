@@ -25,3 +25,8 @@ AnyType Publisher::requestEventImpl(std::shared_ptr<EventBase> base,
 {
     return EventBusManager::getInstance()->requestEvent(base, timeout, 0, filter);
 }
+
+AnyType Publisher::invokeDirectImpl(std::shared_ptr<EventBase> base)
+{
+    return EventBusManager::getInstance()->dispatchDirect(base, SubscriberFilter());
+}

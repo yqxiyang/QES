@@ -1,11 +1,14 @@
 #include "HighPerformanceNetworkBridge.h"
+#include "HighPerformanceNetworkPlugin.h"
 
 #include "NetworkManager.h"
 
 #include <QDebug>
 
-HighPerformanceNetworkBridge::HighPerformanceNetworkBridge(QObject* parent)
-    : QObject(parent)
+HighPerformanceNetworkBridge::HighPerformanceNetworkBridge(HighPerformanceNetworkPlugin* plugin)
+    : QObject(plugin)
+    , QES::ServiceModule()
+    , m_plugin(plugin)
 {
     HPN::NetworkManager* manager = HPN::NetworkManager::instance();
 
@@ -85,6 +88,44 @@ void HighPerformanceNetworkBridge::attachTransport(const QString& instanceName,
     });
 }
 
+void HighPerformanceNetworkBridge::restoreFromParams(
+        const QMap<QString, HPN::TransportConfig>& params)
+{
+    if (!isAccepting()) {
+        return;
+    }
+
+    HPN::NetworkManager* manager = HPN::NetworkManager::instance();
+    for (QMap<QString, HPN::TransportConfig>::const_iterator it = params.constBegin();
+         it != params.constEnd(); ++it) {
+        const QString& name = it.key();
+        const HPN::TransportConfig& cfg = it.value();
+        if (name.isEmpty() || cfg.transportType.isEmpty()) {
+            continue;
+        }
+        HPN::INetworkTransport* transport = manager->createTransport(cfg.transportType, name);
+        if (!transport) {
+            qWarning() << "HighPerformanceNetwork: 按配置恢复实例失败"
+                       << name << cfg.transportType;
+            post_netError(name, QStringLiteral("create transport failed: %1")
+                                   .arg(cfg.transportType));
+            continue;
+        }
+        bool needAttach = false;
+        {
+            QMutexLocker locker(&m_attachedMutex);
+            needAttach = !m_attached.contains(name);
+            if (needAttach) {
+                m_attached.insert(name);
+            }
+        }
+        if (needAttach) {
+            attachTransport(name, transport);
+        }
+        manager->startTransport(name, cfg);
+    }
+}
+
 // ==================== ON 处理函数 ====================
 
 void HighPerformanceNetworkBridge::onNetCreate(const QString& type,
@@ -94,14 +135,31 @@ void HighPerformanceNetworkBridge::onNetCreate(const QString& type,
         return;
     }
 
+    // 配置优先：params 里已有该 name 时以配置的 transportType 为准；
+    // 没有配置则按事件发来的类型创建，实例名即 params 的 key。
+    const HPN::TransportConfig param =
+            m_plugin ? m_plugin->paramFor(instanceName) : HPN::TransportConfig();
+    const QString configuredType = param.transportType;
+    const QString effectiveType = configuredType.isEmpty() ? type : configuredType;
+
     HPN::NetworkManager* manager = HPN::NetworkManager::instance();
-    HPN::INetworkTransport* transport = manager->createTransport(type, instanceName);
+    HPN::INetworkTransport* transport = manager->createTransport(effectiveType, instanceName);
     if (!transport) {
         qWarning() << "HighPerformanceNetwork: 创建传输失败" << instanceName << type;
         post_netError(instanceName, QStringLiteral("create transport failed: %1").arg(type));
         return;
     }
-    attachTransport(instanceName, transport);
+    bool needAttach = false;
+    {
+        QMutexLocker locker(&m_attachedMutex);
+        needAttach = !m_attached.contains(instanceName);
+        if (needAttach) {
+            m_attached.insert(instanceName);
+        }
+    }
+    if (needAttach) {
+        attachTransport(instanceName, transport);
+    }
 }
 
 void HighPerformanceNetworkBridge::onNetDestroy(const QString& instanceName)
@@ -110,6 +168,8 @@ void HighPerformanceNetworkBridge::onNetDestroy(const QString& instanceName)
         return;
     }
     HPN::NetworkManager::instance()->destroyTransport(instanceName);
+    QMutexLocker locker(&m_attachedMutex);
+    m_attached.remove(instanceName);
 }
 
 void HighPerformanceNetworkBridge::onNetStart(const QString& instanceName,
@@ -119,12 +179,34 @@ void HighPerformanceNetworkBridge::onNetStart(const QString& instanceName,
         return;
     }
 
-    if (!HPN::NetworkManager::instance()->startTransport(instanceName, config)) {
+    HPN::NetworkManager* manager = HPN::NetworkManager::instance();
+    HPN::INetworkTransport* transport = manager->transport(instanceName);
+    if (!transport) {
         post_netError(instanceName, QStringLiteral("start transport failed"));
-
+        return;
     }
-    else{
+    if (transport->isRunning()) {
+        // 已由配置恢复或上一次事件启动；重复 netStart 不重启（配置是主体）
+        return;
+    }
 
+    HPN::TransportConfig effective = config;
+    if (m_plugin) {
+        const HPN::TransportConfig existing = m_plugin->paramFor(instanceName);
+        if (!existing.transportType.isEmpty()) {
+            // 配置参数优先：忽略事件携带的 config，改用配置里的参数启动
+            effective = existing;
+        } else {
+            // 首次由事件创建：以 name 为 key 把该实例的配置写入 params 并落盘；
+            // 类型取创建时的 transport（两段式事件 netCreate/netStart 不需额外暂存）
+            HPN::TransportConfig stored = config;
+            stored.transportType = transport->transportType();
+            m_plugin->upsertParam(instanceName, stored);
+        }
+    }
+
+    if (!manager->startTransport(instanceName, effective)) {
+        post_netError(instanceName, QStringLiteral("start transport failed"));
     }
 }
 
@@ -136,22 +218,23 @@ void HighPerformanceNetworkBridge::onNetStop(const QString& instanceName)
     HPN::NetworkManager::instance()->stopTransport(instanceName);
 }
 
-void HighPerformanceNetworkBridge::onNetSend(const QString& instanceName,
-                                             const QByteArray& data)
-{
-    if (!isAccepting()) {
-        return;
-    }
-
-    if (HPN::NetworkManager::instance()->send(instanceName, data) < 0) {
-        post_netError(instanceName, QStringLiteral("send failed"));
-    }
-}
-
 void HighPerformanceNetworkBridge::onNetStopAll()
 {
     if (!isAccepting()) {
         return;
     }
     HPN::NetworkManager::instance()->stopAll();
+}
+
+void HighPerformanceNetworkBridge::onNetSend(const QString &instanceName, const QByteArray &data)
+{
+    if (!isAccepting()) {
+        return;
+    }
+
+    // 服务线程直呼数据面：NetworkManager::send 自带互斥保护，
+    // 并把实际发送排队到对应 Transport 的工作线程。
+    if (HPN::NetworkManager::instance()->send(instanceName, data) < 0) {
+        post_netError(instanceName, QStringLiteral("send failed"));
+    }
 }

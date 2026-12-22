@@ -6,6 +6,8 @@
 
 #include <ViewFactory.h>
 
+class HighPerformanceNetworkPlugin;
+
 /**
  * @file    NetworkSettingsPage.h
  * @brief   高性能网络插件的"网络"设置页
@@ -27,8 +29,13 @@
 class NetworkSettingsPageFactory : public QES::ui::ViewFactory
 {
 public:
+    explicit NetworkSettingsPageFactory(HighPerformanceNetworkPlugin* plugin = nullptr);
+
     QWidget* create(QWidget* parent) Q_DECL_OVERRIDE;
     QString className() const Q_DECL_OVERRIDE;
+
+private:
+    HighPerformanceNetworkPlugin* m_plugin;
 };
 
 /**

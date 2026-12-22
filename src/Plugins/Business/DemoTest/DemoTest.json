@@ -2,6 +2,6 @@
     "name" : "DemoTest",
     "version" : "1.0.0",
     "description" : "业务插件示例",
-    "depends" : ["UiFramework"],
+    "depends" : ["UiFramework","HighPerformanceNetworkPlugin"],
     "requiresUi" : true
 }

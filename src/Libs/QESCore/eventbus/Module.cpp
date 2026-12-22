@@ -6,6 +6,11 @@ Module::Module()
 {
 }
 
+Module::Module(EventBus* bus)
+    : Subscriber(bus)
+{
+}
+
 Module::~Module()
 {
     // 这里刻意不调用 shutdown()：

@@ -29,6 +29,7 @@
 #include <functional>
 #include <memory>
 #include <map>
+#include <mutex>
 namespace HPN {
 class INetworkConfigWidget;
 
@@ -137,8 +138,13 @@ private:
         QThread* thread = nullptr;
     };
 
+    /** @brief 无锁查找（调用方须先持有 m_transportsMutex） */
+    INetworkTransport* transportUnlocked(const QString& instanceName) const;
+
     /** @note value 为 unique_ptr，std::map 完整支持 move-only 类型（Qt5 QMap 不支持） */
     std::map<QString, std::unique_ptr<TransportEntry>> m_transports;
+    /** @brief 保护 m_transports：控制面在 GUI 写，数据面在具名线程读 */
+    mutable std::mutex m_transportsMutex;
     QMap<QString, std::function<INetworkConfigWidget*(QWidget*)>> m_configFactories;
 };
 }

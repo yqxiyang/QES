@@ -55,6 +55,7 @@ INetworkTransport* NetworkManager::createTransport(const QString& type, const QS
     }
 
 
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
     std::map<QString, std::unique_ptr<TransportEntry>>::iterator  it  = m_transports.find(instanceName);
     if( it != m_transports.end())
     {
@@ -96,13 +97,18 @@ INetworkTransport* NetworkManager::createTransport(const QString& type, const QS
 
 void NetworkManager::destroyTransport(const QString& instanceName)
 {
-    auto it = m_transports.find(instanceName);
-    if (it == m_transports.end())
-        return;
+    std::unique_ptr<TransportEntry> entry;
+    {
+        std::lock_guard<std::mutex> lock(m_transportsMutex);
+        auto it = m_transports.find(instanceName);
+        if (it == m_transports.end())
+            return;
+        // 先在锁内摘除条目：并发 send 拿不到锁即返回 -1，不再触碰此 transport
+        entry = std::move(it->second);
+        m_transports.erase(it);
+    }
 
-    TransportEntry* entry = it->second.get();
-
-    // 停止传输（阻塞等待，确保在工作线程中执行）
+    // 阻塞等待放在锁外，避免持锁等待 transport 工作线程
     QMetaObject::invokeMethod(entry->transport.get(), "stop", Qt::BlockingQueuedConnection);
 
     // 停止并清理工作线程
@@ -112,19 +118,25 @@ void NetworkManager::destroyTransport(const QString& instanceName)
         entry->thread->deleteLater();
     }
 
-    m_transports.erase(it);
     emit transportDestroyed(instanceName);
     qDebug() << "NetworkManager: 销毁传输实例:" << instanceName;
 }
 
-INetworkTransport* NetworkManager::transport(const QString& instanceName) const
+INetworkTransport* NetworkManager::transportUnlocked(const QString& instanceName) const
 {
     auto it = m_transports.find(instanceName);
     return (it != m_transports.end()) ? it->second->transport.get() : nullptr;
 }
 
+INetworkTransport* NetworkManager::transport(const QString& instanceName) const
+{
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
+    return transportUnlocked(instanceName);
+}
+
 QStringList NetworkManager::transportNames() const
 {
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
     QStringList names;
     for (const auto& pair : m_transports) {
         names.append(pair.first);
@@ -136,7 +148,8 @@ QStringList NetworkManager::transportNames() const
 
 bool NetworkManager::startTransport(const QString& name, const TransportConfig& cfg)
 {
-    auto* t = transport(name);
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
+    auto* t = transportUnlocked(name);
     if (!t) {
         qWarning() << "NetworkManager::startTransport: 实例不存在:" << name;
         return false;
@@ -153,7 +166,8 @@ bool NetworkManager::startTransport(const QString& name, const TransportConfig& 
 
 void NetworkManager::stopTransport(const QString& name)
 {
-    auto* t = transport(name);
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
+    auto* t = transportUnlocked(name);
     if (t) {
         QMetaObject::invokeMethod(t, "stop", Qt::QueuedConnection);
     }
@@ -161,7 +175,8 @@ void NetworkManager::stopTransport(const QString& name)
 
 qint64 NetworkManager::send(const QString& name, const QByteArray& data)
 {
-    auto* t = transport(name);
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
+    auto* t = transportUnlocked(name);
     if (!t || data.isEmpty())
         return -1;
 
@@ -176,7 +191,7 @@ qint64 NetworkManager::send(const QString& name, const QByteArray& data)
 
 void NetworkManager::stopAll()
 {
-
+    std::lock_guard<std::mutex> lock(m_transportsMutex);
     for (auto& pair : m_transports) {
         QMetaObject::invokeMethod(pair.second->transport.get(), "stop", Qt::QueuedConnection);
         pair.second.get()->thread->quit();

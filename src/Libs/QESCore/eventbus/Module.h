@@ -24,6 +24,10 @@ public:
    /// 订阅状态不可复制：复制会共享同一派发控制块，析构时可能重复关闭
    Module(const Module&) = delete;
    Module& operator=(const Module&) = delete;
+
+protected:
+   /// 由框架基类指定总线（ServiceModule/GuiModule 用，不暴露给插件作者）
+   explicit Module(EventBus* bus);
 };
 
 }

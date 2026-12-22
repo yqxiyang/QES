@@ -87,11 +87,13 @@ TransportConfig UdpConfigWidget::getConfig() const
 void UdpConfigWidget::setConfig(const TransportConfig& cfg)
 {
     // 本地地址
-    int idx = m_localAddressCombo->findData(cfg.localAddress);
-    if (idx >= 0) {
-        m_localAddressCombo->setCurrentIndex(idx);
-    }
+//    int idx = m_localAddressCombo->findData(cfg.localAddress);
+//    if (idx >= 0) {
+//        m_localAddressCombo->setCurrentIndex(idx);
+//    }
 
+
+    m_localAddressCombo->setCurrentText(cfg.localAddress);
     m_localPortSpin->setValue(cfg.localPort);
     m_remoteAddressEdit->setText(cfg.remoteAddress);
     m_remotePortSpin->setValue(cfg.remotePort);

@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -29,7 +30,6 @@ typedef pthread_t NativeThreadHandle;
 #if defined(QT_CORE_LIB)
 #include <QMetaObject>
 #include <QObject>
-#include <QTimer>
 #endif
 
 namespace QES {
@@ -91,8 +91,20 @@ void waitForDispatchQuiescence()
         snapshot = g_activityStates;
     }
 
+    // 跳过当前线程：本函数被“在派发线程内执行的 task”间接调用
+    // （如在目标总线派发的 task 里 delete 对象，delete 触发
+    //  Subscriber::shutdown -> closeAndWait）。此时当前线程被外层 batch 的
+    //  DispatchActivityLease 标记为“派发中”(epoch 奇数)，若把自己也纳入等待，
+    //  就要等当前 task 返回、Lease 析构才能翻回偶数——永远等不到，自锁。
+    // 同一线程是串行执行的，调用 shutdown 时不可能有本对象的 handler 并发在跑，
+    // 跳过自己不会漏等，其他线程仍照常等待。
+    DispatchThreadState* self = currentDispatchThreadState();
+
     for (std::size_t i = 0; i < snapshot.size(); ++i) {
         DispatchThreadState* state = snapshot[i];
+        if (state == self) {
+            continue;
+        }
         const std::uint64_t entered = state->epoch.load(std::memory_order_acquire);
         if ((entered & 1) == 0) {
             continue; // 关闭前不在派发中；之后进入者会看到 accepting=false
@@ -153,7 +165,7 @@ std::atomic<std::uint64_t> g_subscriberGeneration(1);
  *   w.closeWait();      // 请求退出并等待线程结束
  *
  * @note 若子类需要完全自己控制循环，可以不覆盖 run()，改为在 run() 里
- *       直接调用 execBus()/processBusEvents()，基类的自动 execBus()
+ *       直接调用 execBus()，基类的自动 execBus()
  *       会在其返回后再接管一次，不会重复执行任务。
  */
 class Thread
@@ -177,9 +189,6 @@ public:
     /// 阻塞驱动本线程的总线队列，直到 quit()
     /// @note 由线程跳板自动调用；子类想自己控制循环时也可以在 run() 里调
     void execBus();
-
-    /// 非阻塞处理一次队列，返回处理数量
-    int processBusEvents();
 
 protected:
     bool                _isRunning;
@@ -262,18 +271,20 @@ void Thread::quit()
 
 void Thread::execBus()
 {
-    EventBus* bus = EventBusManager::getCurrentEventBus();
+    // 只驱动当前线程已登记的总线，绝不在此创建：
+    // threadEntry 在 run() 返回后调用本函数，此时若总线已被回收，
+    // getCurrentEventBus() 会偷偷新建一条 autoDrive 总线（虚假线程），
+    // 且以当前线程 id 为 key 却由新驱动线程执行，重新造成名实分离。
+    EventBus* bus = EventBusManager::getInstance()->findEventBus(std::this_thread::get_id());
+    if (!bus || _quit.load()) {
+        return;
+    }
 
     // 1ms 轮询：没有事件时让出 CPU，有事件时延迟可忽略
     while (!_quit.load()) {
         bus->processEvents();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-}
-
-int Thread::processBusEvents()
-{
-    return EventBusManager::getCurrentEventBus()->processEvents();
 }
 
 void Thread::closeWait()
@@ -456,8 +467,8 @@ void CppEventBus::quit()
  * @brief Qt 版总线：供 GUI 主线程使用
  *
  * 主线程的订阅者必须留在 GUI 线程执行，因此不能像普通线程那样给总线
- * 另起驱动线程。这里用 QTimer 在总线所属的 Qt 线程里周期消费队列，
- * post() 额外用 invokeMethod 唤醒一次，缩短延迟。
+ * 另起驱动线程：post() 用 invokeMethod 把消费任务排回总线所属的 Qt 线程
+ * 事件循环里执行。
  *
  * @note 必须在 Qt 线程（通常是主线程，且 QApplication 已构造）里创建。
  */
@@ -477,29 +488,17 @@ private:
     QObject            m_context;   ///< 归属所属 Qt 线程的上下文对象
     std::deque<Task>   m_tasks;
     std::mutex         m_taskMtx;
-    QTimer            *m_pump;      ///< 在所属 Qt 线程里周期驱动队列
     std::thread::id    m_threadId;  ///< 总线所属的 Qt 线程
 };
 
 QtEventBus::QtEventBus()
-    : m_pump(0)
-    , m_threadId(std::this_thread::get_id())
+    : m_threadId(std::this_thread::get_id())
 {
-    // QTimer 天然属于创建它的线程：主线程的总线就在主线程消费队列，
-    // 界面订阅者不会被挪到其它线程执行
-//    m_pump = new QTimer(&m_context);
-//    m_pump->setInterval(1);
-//    QObject::connect(m_pump, &QTimer::timeout, &m_context, [this]() { this->processEvents(); });
-//    m_pump->start();
-
     QES_LOGD("create QtEventBus");
 }
 
 QtEventBus::~QtEventBus()
 {
-    if (m_pump) {
-        m_pump->stop();
-    }
 }
 
 std::thread::id QtEventBus::threadId() const
@@ -518,8 +517,8 @@ void QtEventBus::post(const Task &task)
         m_tasks.push_back(task);
     }
 
-    // 唤醒所属线程的事件循环，任务主要在 QTimer 泵里执行；
-    // 目标线程没有事件分发器时这次唤醒无效，任务会留给下一次泵
+    // 把消费任务排回所属线程的事件循环；
+    // 目标线程没有事件分发器时本次唤醒无效，任务留在队列等待后续触发
     QMetaObject::invokeMethod(&m_context, [this]() { this->processEvents(); },
                               Qt::QueuedConnection);
 }
@@ -721,7 +720,7 @@ std::shared_ptr<DispatchPlan> dispatchPlanFor(const std::shared_ptr<EventBase>& 
         return std::make_shared<DispatchPlan>();
     }
 
-    static thread_local std::map<RouteId, DispatchPlanCacheEntry> cache;
+    static thread_local std::unordered_map<RouteId, DispatchPlanCacheEntry> cache;
     DispatchPlanCacheEntry& entry = cache[routeId];
     const std::uint64_t handlerVersion = FuncRegistry::instance()->handlerGeneration();
     const std::uint64_t subscriberVersion = EventBusManager::getInstance()->subscriberGeneration();
@@ -745,27 +744,39 @@ AnyType safeInvoke(const std::shared_ptr<EventBase> &event,
                    Subscriber *subscriber,
                    const char *where)
 {
-    EventStatistic* statistic = EventStatistic::instance();
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    // 开关关闭时跳过计时与事件名构造：这两项在 record* 之前发生，
+    // 只判断 record* 内部无法省掉它们。默认开启，行为与原实现一致。
+    const bool statsOn = EventStatistic::enabled();
+    const std::chrono::steady_clock::time_point begin =
+        statsOn ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
+    EventStatistic* statistic = statsOn ? EventStatistic::instance() : nullptr;
     HandlerBase* handler = slot->acquireDispatch();
     if (!handler) {
-        statistic->recordDropped(event->eventName());
+        if (statsOn) {
+            statistic->recordDropped(event->eventName());
+        }
         return AnyType();
     }
 
     try {
         const AnyType value = event->invoke(handler, subscriber);
-        statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
+        if (statsOn) {
+            statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
+        }
         return value;
     } catch (const std::exception &error) {
         // 抛异常的调用同样算"已派发"，另外再记一次失败
-        statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
-        statistic->recordFailed(event->eventName());
+        if (statsOn) {
+            statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
+            statistic->recordFailed(event->eventName());
+        }
         QES_LOGE("handler threw in %s: event=%s what=%s",
                  where, event->eventName().c_str(), error.what());
     } catch (...) {
-        statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
-        statistic->recordFailed(event->eventName());
+        if (statsOn) {
+            statistic->recordDispatched(event->eventName(), elapsedMicros(begin));
+            statistic->recordFailed(event->eventName());
+        }
         QES_LOGE("handler threw unknown exception in %s: event=%s",
                  where, event->eventName().c_str());
     }
@@ -789,12 +800,14 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
         return result;
     }
     const DispatchActivityLease activity;
+    const bool statsOn = EventStatistic::enabled();
 
     // 缓存命中时不再复制 handler、聚合 allSubscribers 或重复 S×H accepts。
     const std::shared_ptr<DispatchPlan> plan = dispatchPlanFor(event);
     if (plan->noHandlers) {
-        EventStatistic::instance()->recordDropped(event->eventName());
-//        QES_LOGW("no handler registered for %s", event->eventName().c_str());
+        if (statsOn) {
+            EventStatistic::instance()->recordDropped(event->eventName());
+        }
         return result;
     }
 
@@ -839,7 +852,9 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
 
         EventBus* target = receiver.target;
         if (!target) {
-            EventStatistic::instance()->recordDropped(event->eventName());
+            if (statsOn) {
+                EventStatistic::instance()->recordDropped(event->eventName());
+            }
             QES_LOGW("subscriber has no bus, event dropped: %s",
                      event->eventName().c_str());
             continue;
@@ -857,7 +872,9 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
                 // 排队期间可能 shutdown：出队后复核 accepting，执行期由 epoch 保护。
                 Subscriber* subscriber = state->acquireDispatch();
                 if (!subscriber) {
-                    EventStatistic::instance()->recordDropped(event->eventName());
+                    if (EventStatistic::enabled()) {
+                        EventStatistic::instance()->recordDropped(event->eventName());
+                    }
                     if (sync) {
                         sync->complete(AnyType());
                     }
@@ -872,6 +889,57 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
         }
     }
 
+    return result;
+}
+
+/**
+ * @brief 直接派发核心：忽略订阅者归属线程，全部在当前线程就地执行
+ * @note 逃生舱语义——责任在调用方，不 post、不等待。
+ */
+AnyType dispatchDirectCore(const std::shared_ptr<EventBase> &event,
+                           const SubscriberFilter &filter)
+{
+    AnyType result;
+    if (!event) {
+        return result;
+    }
+    const DispatchActivityLease activity;
+    const bool statsOn = EventStatistic::enabled();
+
+    const std::shared_ptr<DispatchPlan> plan = dispatchPlanFor(event);
+    if (plan->noHandlers) {
+        if (statsOn) {
+            EventStatistic::instance()->recordDropped(event->eventName());
+        }
+        return result;
+    }
+
+    // 静态处理器：就地执行一次
+    for (std::size_t i = 0; i < plan->staticHandlers.size(); ++i) {
+        AnyType value = safeInvoke(event, plan->staticHandlers[i], 0, "direct-static");
+        if (result.isEmpty() && !value.isEmpty()) {
+            result = value;
+        }
+    }
+
+    // 实例处理器：不看 affinity、不 post，全部就地调用
+    for (std::size_t r = 0; r < plan->receivers.size(); ++r) {
+        const DispatchPlan::Receiver& receiver = plan->receivers[r];
+        Subscriber* subscriber = receiver.state->acquireDispatch();
+        if (!subscriber) {
+            continue;
+        }
+        if (filter && !filter(subscriber)) {
+            continue;
+        }
+        for (std::size_t h = 0; h < receiver.handlers.size(); ++h) {
+            AnyType value = safeInvoke(event, receiver.handlers[h],
+                                       subscriber, "direct");
+            if (result.isEmpty() && !value.isEmpty()) {
+                result = value;
+            }
+        }
+    }
     return result;
 }
 
@@ -1002,9 +1070,7 @@ EventBusManager* EventBusManager::getInstance()
 
 EventBusManager::~EventBusManager()
 {
-    qDebug()<<Q_FUNC_INFO;
-
-    clearAllEventBus();
+    // 进程级泄漏单例：总线由操作系统在退出时统一回收，无需清理。
 }
 
 EventBus* EventBusManager::getCurrentEventBus()
@@ -1018,6 +1084,22 @@ namespace {
 std::mutex      g_manualDriveMtx;
 std::thread::id g_manualDriveThread;
 
+////////////////////////////////////////////////////////////////////////////
+// 服务线程池状态：槽位数启动定，总线按槽位懒创建
+////////////////////////////////////////////////////////////////////////////
+/// 0=未初始化（按硬件并发数推导）；非0=配置值，initThreadPool 只写一次
+std::atomic<std::size_t> g_poolSize(0);
+/// 轮询游标：每个新服务取下一个槽位
+std::atomic<std::size_t> g_poolCursor(0);
+
+/// 默认槽位数：硬件并发数-1（留一核给 GUI），下限 2
+std::size_t defaultPoolSize()
+{
+    const unsigned hw = std::thread::hardware_concurrency();
+    const std::size_t safe = (hw > 1) ? static_cast<std::size_t>(hw - 1) : 1;
+    return (safe < 2) ? 2 : safe;
+}
+
 } // namespace
 
 void EventBusManager::setManualDriveThread(const std::thread::id& threadId)
@@ -1030,6 +1112,22 @@ bool EventBusManager::isManualDriveThread(const std::thread::id& threadId)
 {
     std::lock_guard<std::mutex> lock(g_manualDriveMtx);
     return g_manualDriveThread == threadId;
+}
+
+EventBus* EventBusManager::mainThreadBus()
+{
+    std::thread::id mainId;
+    {
+        std::lock_guard<std::mutex> lock(g_manualDriveMtx);
+        mainId = g_manualDriveThread;
+    }
+    if (mainId != std::thread::id()) {
+        EventBus* bus = getInstance()->findEventBus(mainId);
+        if (bus) {
+            return bus;
+        }
+    }
+    return getCurrentEventBus(); // 兜底：未标记主界面线程时退回当前线程
 }
 
 
@@ -1071,12 +1169,6 @@ EventBus* EventBusManager::findEventBus(const std::thread::id& threadId) const
     return (iter != _buses.end()) ? iter->second.get() : NULL;
 }
 
-bool EventBusManager::hasEventBus(const std::thread::id& threadId) const
-{
-    std::lock_guard<std::mutex> lock(_mutex);
-    return _buses.find(threadId) != _buses.end();
-}
-
 bool EventBusManager::removeEventBus(const std::thread::id& threadId)
 {
     std::unique_ptr<EventBus> retired;
@@ -1093,14 +1185,126 @@ bool EventBusManager::removeEventBus(const std::thread::id& threadId)
     return true;
 }
 
-void EventBusManager::clearAllEventBus()
+//////////////////////////////////////////////////////////////////////////
+// 具名执行线程：框架统一创建、登记、回收
+
+EventBusManager::NamedThread EventBusManager::acquire(const std::string& name)
 {
-//    std::map<std::thread::id, std::unique_ptr<EventBus> > retired;
+    // 第一段：命中即复用，引用计数 +1
     {
-//        std::lock_guard<std::mutex> lock(_mutex);
-//        retired.swap(_buses);
+        std::lock_guard<std::mutex> lock(_mutex);
+        std::map<std::string, NamedThread>::iterator iter = _namedThreads.find(name);
+        if (iter != _namedThreads.end()) {
+            ++iter->second.refCount;
+            return iter->second;
+        }
     }
-    // 出锁后由 retired 批量析构
+
+    // 第二段：锁外构造后端（构造函数内部可能回调本管理器，不能持锁）。
+    // createEventBus(false) 返回自带驱动线程的 CppEventBus，
+    // threadId() 会等驱动线程报到后返回其真实 id，即本总线的执行线程。
+    std::unique_ptr<EventBus> created(createEventBus(false));
+    std::thread::id realThreadId = created->threadId();
+
+    // 第三段：锁内二次确认后登记，处理并发同名申请
+    NamedThread record;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        std::map<std::string, NamedThread>::iterator iter = _namedThreads.find(name);
+        if (iter != _namedThreads.end()) {
+            ++iter->second.refCount;
+            record = iter->second;
+        } else {
+            // 以真实执行线程 id 为 key 登记总线：
+            // Subscriber 在该线程内构造时 getCurrentEventBus() 命中的就是它，
+            // 使 affinity() == 登记项 threadId == _buses 的 key。
+            EventBus* bus = 0;
+            std::map<std::thread::id, std::unique_ptr<EventBus> >::iterator busIter = _buses.find(realThreadId);
+            if (busIter != _buses.end()) {
+                bus = busIter->second.get();
+                realThreadId = bus->threadId();
+            } else {
+                bus = created.get();
+                _buses.insert(std::make_pair(realThreadId, std::move(created)));
+            }
+            record.name     = name;
+            record.threadId = realThreadId;
+            record.bus      = bus;
+            record.refCount = 1;
+            _namedThreads.insert(std::make_pair(name, record));
+        }
+    }
+    // 竞争失败或复用了已有总线时，created 在锁外析构：
+    // ~CppEventBus 会 quit() + closeWait() 等待驱动线程退出，不能持锁执行。
+    created.reset();
+    return record;
+}
+
+bool EventBusManager::release(const std::string& name)
+{
+    std::thread::id victim;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        std::map<std::string, NamedThread>::iterator iter = _namedThreads.find(name);
+        if (iter == _namedThreads.end()) {
+            return false;
+        }
+        if (iter->second.refCount > 1) {
+            --iter->second.refCount;
+            return false;
+        }
+        victim = iter->second.threadId;
+        _namedThreads.erase(iter);
+
+        // 还有别的名字指向同一线程时不回收总线
+        for (std::map<std::string, NamedThread>::const_iterator it = _namedThreads.begin();
+             it != _namedThreads.end(); ++it) {
+            if (it->second.threadId == victim) {
+                return false;
+            }
+        }
+    }
+    // 锁外移除并析构：~CppEventBus 内部 quit() + closeWait() 会 join 驱动线程
+    return removeEventBus(victim);
+}
+
+////////////////////////////////////////////////////////////////////////////
+// 服务线程池
+////////////////////////////////////////////////////////////////////////////
+void EventBusManager::initThreadPool(std::size_t size)
+{
+    if (size == 0) {
+        size = defaultPoolSize();
+    }
+    const unsigned hw = std::thread::hardware_concurrency();
+    if (hw > 0 && size > static_cast<std::size_t>(hw)) {
+        size = static_cast<std::size_t>(hw);
+    }
+    if (size < 2) {
+        size = 2;
+    }
+    std::size_t expected = 0;
+    g_poolSize.compare_exchange_strong(expected, size,
+                                       std::memory_order_acq_rel);
+}
+
+std::size_t EventBusManager::threadPoolSize()
+{
+    const std::size_t configured = g_poolSize.load(std::memory_order_acquire);
+    return configured ? configured : defaultPoolSize();
+}
+
+EventBusManager::NamedThread EventBusManager::acquireServiceThread()
+{
+    const std::size_t n = threadPoolSize();
+    const std::size_t slot = g_poolCursor.fetch_add(1, std::memory_order_relaxed) % n;
+    const std::string name = "service." + std::to_string(slot);
+    return acquire(name);
+}
+
+bool EventBusManager::releaseServiceThread(const std::string& name)
+{
+    return release(name);
 }
 
 std::size_t EventBusManager::size() const
@@ -1169,10 +1373,19 @@ std::uint64_t EventBusManager::subscriberGeneration() const
 AnyType EventBusManager::dispatchEvent(std::shared_ptr<EventBase> event,
                                        const SubscriberFilter &filter)
 {
-    if (event) {
+    if (event && EventStatistic::enabled()) {
         EventStatistic::instance()->recordPosted(event->eventName());
     }
     return dispatchCore(event, filter, std::shared_ptr<RequestSync>());
+}
+
+AnyType EventBusManager::dispatchDirect(std::shared_ptr<EventBase> event,
+                                        const SubscriberFilter &filter)
+{
+    if (event && EventStatistic::enabled()) {
+        EventStatistic::instance()->recordPosted(event->eventName());
+    }
+    return dispatchDirectCore(event, filter);
 }
 
 AnyType EventBusManager::requestEvent(std::shared_ptr<EventBase> event,
@@ -1187,7 +1400,9 @@ AnyType EventBusManager::requestEvent(std::shared_ptr<EventBase> event,
         return AnyType();
     }
 
-    EventStatistic::instance()->recordPosted(event->eventName());
+    if (EventStatistic::enabled()) {
+        EventStatistic::instance()->recordPosted(event->eventName());
+    }
 
     // 用共享所有权：请求超时返回后，队列里残留的任务仍持有它，
     // 任务晚到时只会写进这块已无人等待的状态，不会碰栈上对象
@@ -1211,26 +1426,8 @@ AnyType EventBusManager::requestEvent(std::shared_ptr<EventBase> event,
     return sync->take();
 }
 
-//////////////////////////////////////////////////////////////////////////
-// class EventBusThreadScope
-
-EventBusThreadScope::EventBusThreadScope()
-    : _threadId(std::this_thread::get_id())
+QES::EventBusManager::EventBusManager()
 {
-    EventBusManager::getInstance()->getEventBus(_threadId);
-}
-
-EventBusThreadScope::~EventBusThreadScope()
-{
-    EventBusManager::getInstance()->removeEventBus(_threadId);
-
-}
-
-QES::EventBusManager::EventBusManager() {
-
-    qDebug()<<Q_FUNC_INFO;
-
-
 }
 
 } // namespace QES

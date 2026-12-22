@@ -92,6 +92,10 @@ void Application::initApplication(int argc, char **argv)
     const QString configPath = RuntimeConfig::configFilePath();
     RuntimeConfig::getInstance()->load(configPath);
 
+    // 服务线程池：配置优先，默认硬件并发数-1，统一钳制到 [2, 并发数]
+    EventBusManager::initThreadPool(
+        static_cast<std::size_t>(RuntimeConfig::getInstance()->threadPoolSize()));
+
     // QSS 换肤管理器：订阅 qssSwitch / qssReload 事件，皮肤选择记录在 QESRuntime.json
     m_styleMonitor = new QssFileMonitor(this);
 

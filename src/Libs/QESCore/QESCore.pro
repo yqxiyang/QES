@@ -19,6 +19,7 @@ INC_HEADERS += \
     Application.h\
     ClassRegistry.h \
     RuntimeConfig.h \
+    ParamFormat.h \
     QssFileMonitor.h \
     StyleCatalog.h \
     Log.h \
@@ -33,6 +34,8 @@ INC_HEADERS += \
     eventbus/WorkVisitor.h \
     eventbus/Subscriber.h \
     eventbus/Module.h \
+    eventbus/ServiceModule.h \
+    eventbus/GuiModule.h \
     eventbus/Publisher.h \
     eventbus/Event.h \
     eventbus/AnyType.h \
@@ -50,12 +53,14 @@ SOURCES += \
     eventbus/RouteKey.cpp \
     eventbus/MethodRegistry.cpp \
     eventbus/Module.cpp \
+    eventbus/ServiceModule.cpp \
+    eventbus/GuiModule.cpp \
     PluginException.cpp \
     PluginLoader.cpp \
     PluginManager.cpp \
     RuntimeConfig.cpp \
+    ParamFormat.cpp \
     eventbus/Publisher.cpp \
-    SharedPointer.cpp \
     eventbus/Subscriber.cpp \
     ClassRegistry.cpp \
     Reflection/Reflection.cpp
@@ -78,7 +83,6 @@ HEADERS += \
     PluginException.h \
     PluginLoader.h \
     PluginManager.h \
-    RuntimeConfig.h \
-    SharedPointer.h
+    RuntimeConfig.h
 
 

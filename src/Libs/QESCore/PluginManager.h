@@ -51,6 +51,7 @@ private:
     QMap<QString, QString> m_nameToPath;
     QSet<QString> m_loading;    ///< 正在加载中的插件名（循环依赖检测）
     QStringList m_loadOrder;    ///< 加载顺序（destroy 按逆序清理，被依赖的基础设施最后销毁）
+    QMap<QString, QObject*> m_pluginObjects; ///< 已实例化插件对象，供退出时回写启动参数
     friend  class  Application;
 };
 

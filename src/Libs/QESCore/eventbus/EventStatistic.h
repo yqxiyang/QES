@@ -1,6 +1,7 @@
 #ifndef QES_EVENTSTATISTIC_H
 #define QES_EVENTSTATISTIC_H
 
+#include <atomic>
 #include <cstddef>
 #include <map>
 #include <mutex>
@@ -41,6 +42,11 @@ public:
     /// 全局唯一实例
     static EventStatistic* instance();
 
+    /// 统计总开关：关闭后所有 record* 变为空操作（默认开启，保持原有诊断功能）
+    /// 高频发布场景可关闭，省去热路径上的计时、字符串构造与加锁查表。
+    static bool enabled() { return s_enabled.load(std::memory_order_relaxed); }
+    static void setEnabled(bool value) { s_enabled.store(value, std::memory_order_relaxed); }
+
     /// 记录一次发布
     void recordPosted(const std::string& eventName);
 
@@ -74,6 +80,7 @@ private:
 
     EventStat& slot(const std::string& eventName);
 
+    static std::atomic<bool>         s_enabled;
     mutable std::mutex             m_mtx;
     std::map<std::string, EventStat> m_stats;
 };

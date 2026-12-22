@@ -4,6 +4,8 @@
 
 namespace QES {
 
+std::atomic<bool> EventStatistic::s_enabled(true);
+
 //////////////////////////////////////////////////////////////////////////
 // struct EventStat
 
@@ -37,12 +39,18 @@ EventStat& EventStatistic::slot(const std::string& eventName)
 
 void EventStatistic::recordPosted(const std::string& eventName)
 {
+    if (!s_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(m_mtx);
     ++slot(eventName).posted;
 }
 
 void EventStatistic::recordDispatched(const std::string& eventName, double micros)
 {
+    if (!s_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(m_mtx);
     EventStat& stat = slot(eventName);
     ++stat.dispatched;
@@ -53,12 +61,18 @@ void EventStatistic::recordDispatched(const std::string& eventName, double micro
 
 void EventStatistic::recordFailed(const std::string& eventName)
 {
+    if (!s_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(m_mtx);
     ++slot(eventName).failed;
 }
 
 void EventStatistic::recordDropped(const std::string& eventName)
 {
+    if (!s_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(m_mtx);
     ++slot(eventName).dropped;
 }
