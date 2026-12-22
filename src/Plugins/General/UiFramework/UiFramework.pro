@@ -15,8 +15,7 @@ DEFINES += UIFRAME_LIBRARY
 # 本插件无编译期插件依赖（DEPENDS 为空）
 
 SOURCES += \
-    ActionConsumer.cpp \
-    ActionManager.cpp \
+    ActionPool.cpp \
     AppWindow.cpp \
     AppWindowListener.cpp \
     CentralManager.cpp \
@@ -32,8 +31,7 @@ SOURCES += \
     WindowManager.cpp
 
 HEADERS += \
-    api/ActionConsumer.h \
-    api/ActionManager.h \
+    api/ActionPool.h \
     api/AppWindow.h \
     api/AppWindowListener.h \
     api/CentralManager.h \

@@ -3,6 +3,7 @@
 
 #include "UiFramework_global.h"
 
+#include <QAction>
 #include <QList>
 #include <QMainWindow>
 #include <QString>
@@ -12,7 +13,6 @@ namespace QES {
 namespace ui {
 
 class UiManager;
-class ActionManager;
 class MenuManager;
 class ToolBarManager;
 class CentralManager;
@@ -63,9 +63,8 @@ public:
      * @brief 注册界面管理器
      * @param manager 管理器对象；注册成功后所有权移交 AppWindow
      * @param owner   资源归属名（插件 json name），为空表示内置区域，不随插件卸载回收
-     * @return 注册成功返回 true；manager 为空、id 为空、id 重复，
-     *         或 ActionManager 尚未注册时返回 false
-     * @note 失败时不接管所有权，调用方需自行释放；ActionManager 必须最先注册
+     * @return 注册成功返回 true；manager 为空、id 为空、id 重复时返回 false
+     * @note 失败时不接管所有权，调用方需自行释放；各区域自带动作池，注册顺序无强依赖
      */
     bool addManager(UiManager* manager, const QString& owner = QString());
 
@@ -116,10 +115,13 @@ public:
     // ---- 内置区域便捷访问器（外部扩展区域走 manager(id)，此处无需新增）----
 
     /**
-     * @brief 取动作仓库管理器
-     * @return 动作仓库指针；未注册时返回 nullptr
+     * @brief 按 id 跨区域查找 QAction（对外获取接口）
+     * @param id 动作 id
+     * @return 首个匹配的共享 QAction；未找到返回 nullptr
+     * @note 遍历各区域 UiManager 的 action(id)；只读引用，禁止 delete；
+     *       无中枢创建、无注册通知、无注册顺序依赖
      */
-    ActionManager*   actions() const;
+    QAction* findAction(const QString& id) const;
 
     /**
      * @brief 取菜单栏管理器
@@ -162,6 +164,13 @@ public:
      * @return 托盘管理器指针；未注册时返回 nullptr
      */
     TrayManager*     tray() const;
+
+
+    /**
+     * @brief showMode
+     * @param mode
+     */
+    void showMode(const QString &mode);
 
 private:
     /**

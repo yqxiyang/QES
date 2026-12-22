@@ -131,6 +131,7 @@ void HighPerformanceNetworkBridge::restoreFromParams(
 void HighPerformanceNetworkBridge::onNetCreate(const QString& type,
                                                const QString& instanceName)
 {
+    qDebug()<<Q_FUNC_INFO<<type<<instanceName;
     if (!isAccepting()) {
         return;
     }

@@ -44,7 +44,7 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
 
     m_button = new QToolButton();
     m_button->setObjectName(QStringLiteral("QESThemeButton"));
-    m_button->setToolTip(QStringLiteral("切换皮肤"));
+    m_button->setToolTip(param<QString>("buttonToolTip", QStringLiteral("切换皮肤")));
     m_button->setIcon(m_button->style()->standardIcon(QStyle::SP_TitleBarMenuButton));
     m_button->setIconSize(QSize(16, 16));
     m_button->setAutoRaise(true);
@@ -74,6 +74,12 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
     QES::StyleCatalog* catalog = QES::styleCatalog();
     if (catalog) {
         m_current = catalog->currentStyle();
+    }
+
+    // defaultStyle 非空时覆盖全局启动皮肤（由插件参数指定）
+    const QString defaultStyle = param<QString>("defaultStyle");
+    if (!defaultStyle.isEmpty()) {
+        applyStyle(defaultStyle);
     }
 
     rebuildMenu();
@@ -109,16 +115,19 @@ void ThemeListener::rebuildMenu()
         });
     }
 
-    if (!styles.isEmpty()) {
-        m_menu->addSeparator();
+    if (param<bool>("showNoneEntry", true)) {
+        if (!styles.isEmpty()) {
+            m_menu->addSeparator();
+        }
+        QAction* noneAction = m_menu->addAction(
+            param<QString>("noneEntryText", QStringLiteral("恢复默认样式")));
+        noneAction->setCheckable(true);
+        noneAction->setChecked(m_current == QString::fromLatin1(kStyleNone));
+        noneAction->setData(QString::fromLatin1(kStyleNone));
+        connect(noneAction, &QAction::triggered, this, [this, noneAction]() {
+            applyStyle(noneAction->data().toString());
+        });
     }
-    QAction* noneAction = m_menu->addAction(QStringLiteral("恢复默认样式"));
-    noneAction->setCheckable(true);
-    noneAction->setChecked(m_current == QString::fromLatin1(kStyleNone));
-    noneAction->setData(QString::fromLatin1(kStyleNone));
-    connect(noneAction, &QAction::triggered, this, [this, noneAction]() {
-        applyStyle(noneAction->data().toString());
-    });
 
     QES_LOGD("ThemePlugin: 皮肤菜单刷新, 数量=%d, 当前=%s, 菜单=%s",
              styles.size(), m_current.toUtf8().constData(),

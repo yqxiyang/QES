@@ -3,7 +3,9 @@
 
 #include "UiFramework_global.h"
 
+#include <QObject>
 #include <QString>
+#include <QVariant>
 
 namespace QES {
 namespace ui {
@@ -14,9 +16,9 @@ class AppWindow;
  * @brief 主界面监听器
  *
  * 插件不需要继承任何"UI 插件基类"，只要实现本接口并注册到 AppWindow，
- * 就能在 onWindowReady() 里通过各区域 manager（ActionManager / MenuManager /
- * ToolBarManager / CentralManager / DockManager / StatusBarManager /
- * WindowManager）往主界面挂内容；也可以用 AppWindow::addManager() 注册自己
+ * 就能在 onWindowReady() 里通过各区域 manager（MenuManager / ToolBarManager /
+ * CentralManager / DockManager / StatusBarManager / WindowManager /
+ * TrayManager）往主界面挂内容；也可以用 AppWindow::addManager() 注册自己
  * 的 UiManager 子类（托盘、无边框等），无需修改 UiFrameworkPlugin。
  *
  * 用法（插件自己的 init() 里）：
@@ -68,6 +70,30 @@ public:
     virtual bool onWindowCloseRequested(AppWindow& shell);
 
     /**
+     * @brief 注入插件对象（由 UiExtension 在注册 Listener 前调用）
+     *
+     * 插件启动参数由框架经 metaObject() 注入到插件对象的 Q_PROPERTY 上，
+     * Listener 持插件对象即可在 onWindowReady() 里用 param<T>() 读取，
+     * 无需把参数逐个转发，也无需修改 UiFrameworkPlugin。
+     */
+    void setPlugin(QObject* plugin);
+
+    /// 获取所属插件对象；未注入时返回 nullptr
+    QObject* plugin() const;
+
+    /**
+     * @brief 读取本插件的启动参数
+     * @param name     Q_PROPERTY 属性名（与 plugins.<name> 下的配置键一致）
+     * @param fallback 属性不存在或无效时的默认值
+     */
+    template <typename T>
+    T param(const char* name, const T& fallback = T()) const
+    {
+        const QVariant v = m_plugin ? m_plugin->property(name) : QVariant();
+        return v.isValid() ? qvariant_cast<T>(v) : fallback;
+    }
+
+    /**
      * @brief 设置资源归属名
      * @param owner 归属名（插件 json name），为空表示不随插件卸载回收
      */
@@ -80,7 +106,8 @@ public:
     QString ownerName() const;
 
 private:
-    QString m_ownerName;
+    QString   m_ownerName;
+    QObject*  m_plugin = nullptr;
 };
 
 } // namespace ui

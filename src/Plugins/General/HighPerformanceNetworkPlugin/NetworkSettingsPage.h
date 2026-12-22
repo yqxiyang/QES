@@ -57,6 +57,7 @@ private Q_SLOTS:
 
 private:
     QString                    m_owner;
+    QString                    m_pageTitle;
     NetworkSettingsPageFactory m_factory;
 };
 

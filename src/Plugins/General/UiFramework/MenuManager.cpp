@@ -1,6 +1,6 @@
 #include "MenuManager.h"
 
-#include "ActionManager.h"
+#include "ActionPool.h"
 #include "AppWindow.h"
 
 #include <QAction>
@@ -16,6 +16,7 @@ namespace ui {
 MenuManager::MenuManager(AppWindow* shell)
     : UiManager(QStringLiteral("menu"))
     , m_window(shell)
+    , m_pool(shell)
     , m_menuBar(shell->menuBar()) // 首次调用即 lazy 创建，此后对象唯一
 {
 }
@@ -142,17 +143,28 @@ bool MenuManager::addAction(const QString& menuId,
                             int order,
                             const QString& owner)
 {
+    QAction* action = m_pool.action(actionId);
+    if (!action) {
+        qWarning() << "MenuManager::addAction 动作未在本管理器注册:" << actionId;
+        return false;
+    }
+    return addAction(menuId, action, order, owner);
+}
+
+bool MenuManager::addAction(const QString& menuId,
+                            QAction* action,
+                            int order,
+                            const QString& owner)
+{
     const int index = indexOf(menuId);
     if (index < 0) {
         qWarning() << "MenuManager::addAction 菜单不存在:" << menuId;
         return false;
     }
-
-    QAction* action = m_window->actions()->action(actionId);
     if (!action) {
-        qWarning() << "MenuManager::addAction 动作未注册:" << actionId;
         return false;
     }
+    const QString actionId = action->objectName();
 
     Menu& menu = m_menus[index];
     for (int i = 0; i < menu.entries.size(); ++i) {
@@ -261,7 +273,7 @@ bool MenuManager::removeAction(const QString& menuId, const QString& actionId)
     return false;
 }
 
-void MenuManager::detachAction(const QString& actionId)
+void MenuManager::detachFromMenus(const QString& actionId)
 {
     for (int i = 0; i < m_menus.size(); ++i) {
         Menu& menu = m_menus[i];
@@ -280,6 +292,9 @@ void MenuManager::removeByOwner(const QString& owner)
     if (owner.isEmpty()) {
         return;
     }
+
+    // 本池即将销毁的动作 id：摘引用必须先于销毁
+    const QStringList ownActionIds = m_pool.idsByOwner(owner);
 
     // 先删该 owner 的菜单：只处理"父菜单不在删除集"的顶层节点，其余随父级联
     QStringList owned;
@@ -313,6 +328,23 @@ void MenuManager::removeByOwner(const QString& owner)
             menu.entries.removeAt(j);
         }
     }
+
+    // 先摘除本区域中对"即将销毁动作"的全部引用（引用 owner 可能与动作 owner 不同），
+    // 再销毁本管理器自己创建的动作
+    for (int i = 0; i < ownActionIds.size(); ++i) {
+        detachFromMenus(ownActionIds.at(i));
+    }
+    m_pool.removeByOwner(owner);
+}
+
+bool MenuManager::createAction(const ActionDesc& desc, const QString& owner)
+{
+    return m_pool.add(desc, owner);
+}
+
+QAction* MenuManager::action(const QString& id) const
+{
+    return m_pool.action(id);
 }
 
 bool MenuManager::contains(const QString& id) const

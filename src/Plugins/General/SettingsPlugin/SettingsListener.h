@@ -5,6 +5,7 @@
 
 #include <AppWindowListener.h>
 #include "SettingsPage.h"
+#include "PluginParamsPage.h"
 
 class QToolButton;
 
@@ -40,12 +41,15 @@ public:
     ~SettingsListener() Q_DECL_OVERRIDE;
 
     void onWindowReady(QES::ui::AppWindow& shell) Q_DECL_OVERRIDE;
-
-private:
+    /// 菜单动作回调也要能打开对话框
     void openSettings();
 
-    QToolButton*       m_button;
-    GeneralPageFactory m_generalPage;
+private:
+
+    void open(void *ctx);
+
+    QToolButton*           m_button;
+    GeneralPageFactory     m_generalPage;
 };
 
 #endif // SETTINGSLISTENER_H

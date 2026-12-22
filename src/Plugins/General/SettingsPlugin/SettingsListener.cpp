@@ -14,7 +14,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
-
+#include <TrayManager.h>
 #include <QESCore/Log.h>
 #include <QESCore/RuntimeConfig.h>
 
@@ -46,6 +46,16 @@ QString GeneralPageFactory::className() const
 //////////////////////////////////////////////////////////////////////////
 // 界面装配
 
+namespace {
+void openSettingsHandler(void* context)
+{
+    SettingsListener* self = static_cast<SettingsListener*>(context);
+    if (self) {
+        self->openSettings();
+    }
+}
+}
+
 SettingsListener::SettingsListener(QObject* parent)
     : QObject(parent)
     , m_button(nullptr)
@@ -68,23 +78,25 @@ void SettingsListener::onWindowReady(QES::ui::AppWindow& shell)
         return;
     }
 
-//    // 内置"通用"页：走和外部插件完全相同的注册接口
-//    QES::settings::SettingsPageDesc general;
-//    general.id      = QStringLiteral("settings.general");
-//    general.title   = QStringLiteral("通用");
-//    general.order   = 0;
-//    general.factory = &m_generalPage;
-//    QES::settings::SettingsRegistry::instance()->addPage(general, ownerName());
-
     m_button = new QToolButton();
     m_button->setObjectName(QStringLiteral("QESSettingsButton"));
-    m_button->setToolTip(QStringLiteral("设置"));
+    m_button->setToolTip(param<QString>("buttonToolTip", QStringLiteral("设置")));
     m_button->setIcon(m_button->style()->standardIcon(QStyle::SP_FileDialogDetailedView));
     m_button->setIconSize(QSize(16, 16));
     m_button->setAutoRaise(true);
     m_button->setFocusPolicy(Qt::NoFocus);
     m_button->setFixedSize(28, 28);
     connect(m_button, &QToolButton::clicked, this, &SettingsListener::openSettings);
+
+    QES::ui::ActionDesc dec;
+    dec.id = QStringLiteral("tray.settings");
+    dec.handler = &SettingsListener::open;
+
+    dec.text    = QStringLiteral("设置");
+    dec.context = this;
+    shell.tray()->createAction(dec);
+
+    shell.tray()->addAction(dec.id);
 
     // 放在右侧区：与换肤按钮相邻（右侧区从右向左生长，后加入的在左）
     provider->titleBar()->addRightWidget(m_button, ownerName());
@@ -99,8 +111,13 @@ void SettingsListener::openSettings()
 
     QDialog dialog(shell);
     dialog.setObjectName(QStringLiteral("QESSettingsDialog"));
-    dialog.setWindowTitle(QStringLiteral("设置"));
-    dialog.resize(760, 520);
+    dialog.setWindowTitle(param<QString>("dialogTitle", QStringLiteral("设置")));
+    const QVariantList size = param<QVariantList>("dialogSize");
+    if (size.size() == 2) {
+        dialog.resize(size.at(0).toInt(), size.at(1).toInt());
+    } else {
+        dialog.resize(760, 520);
+    }
 
     QVBoxLayout* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(8, 8, 8, 8);
@@ -138,4 +155,10 @@ void SettingsListener::openSettings()
 
     QES_LOGD("SettingsPlugin: 打开设置, 页数=%d", tabs->count());
     dialog.exec();
+}
+
+void SettingsListener::open(void *ctx)
+{
+    Q_UNUSED(ctx)
+    openSettings();
 }

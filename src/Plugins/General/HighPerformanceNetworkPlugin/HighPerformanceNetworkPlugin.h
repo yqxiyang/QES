@@ -39,12 +39,24 @@ class HighPerformanceNetworkPlugin : public QES::Plugin
     // 复合类型由 QES_REGISTER_PARAM_FORMAT(EndpointMap) 登记的 format 处理
     Q_PROPERTY(EndpointMap params READ params WRITE setParams)
 
+    // 插件启动参数：由框架经 metaObject() 注入/回写，见 plugins.<name>
+    Q_PROPERTY(bool autoRestore READ autoRestore WRITE setAutoRestore)
+    Q_PROPERTY(bool settingsPageEnabled READ settingsPageEnabled WRITE setSettingsPageEnabled)
+    Q_PROPERTY(QString settingsPageTitle READ settingsPageTitle WRITE setSettingsPageTitle)
+
 public:
     HighPerformanceNetworkPlugin();
     ~HighPerformanceNetworkPlugin() override;
 
     EndpointMap params() const;
     void setParams(const EndpointMap& v);
+
+    bool autoRestore() const { return m_autoRestore; }
+    void setAutoRestore(const bool& v) { m_autoRestore = v; }
+    bool settingsPageEnabled() const { return m_settingsPageEnabled; }
+    void setSettingsPageEnabled(const bool& v) { m_settingsPageEnabled = v; }
+    QString settingsPageTitle() const { return m_settingsPageTitle; }
+    void setSettingsPageTitle(const QString& v) { m_settingsPageTitle = v; }
 
     /// 按 name 取某个实例的配置；不存在返回默认构造的 TransportConfig
     HPN::TransportConfig paramFor(const QString& name) const;
@@ -61,6 +73,10 @@ private:
 
     mutable QMutex m_paramsMutex;
     EndpointMap  m_params;
+private:
+    bool       m_autoRestore = true;
+    bool       m_settingsPageEnabled = true;
+    QString    m_settingsPageTitle = QStringLiteral("网络");
 };
 
 #endif // HIGHPERFORMANCENETWORKPLUGIN_H

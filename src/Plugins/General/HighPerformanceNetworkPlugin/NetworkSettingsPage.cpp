@@ -47,7 +47,13 @@ NetworkSettingsController::NetworkSettingsController(const QString& owner, QObje
     : QObject(parent)
     , m_owner(owner)
     , m_factory(qobject_cast<HighPerformanceNetworkPlugin*>(parent))
+    , m_pageTitle(QStringLiteral("网络"))
 {
+    HighPerformanceNetworkPlugin* plugin = qobject_cast<HighPerformanceNetworkPlugin*>(parent);
+    if (plugin) {
+        m_pageTitle = plugin->settingsPageTitle();
+    }
+
     HPN::NetworkManager* mgr = HPN::NetworkManager::instance();
     connect(mgr, &HPN::NetworkManager::transportCreated,
             this, &NetworkSettingsController::refresh);
@@ -85,7 +91,7 @@ void NetworkSettingsController::refresh()
         if (!reg->contains(id)) {
             QES::settings::SettingsPageDesc page;
             page.id      = id;
-            page.title   = QStringLiteral("网络");
+            page.title   = m_pageTitle;
             page.order   = 50;
             page.factory = &m_factory;
             if (reg->addPage(page, m_owner)) {

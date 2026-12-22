@@ -1,6 +1,5 @@
 #include "AppWindow.h"
 
-#include "ActionManager.h"
 #include "CentralManager.h"
 #include "DockManager.h"
 #include "MenuManager.h"
@@ -40,7 +39,7 @@ AppWindow::~AppWindow()
     }
     m_listeners.clear();
 
-    // 2. 逆注册顺序销毁管理器：菜单/工具条先于动作仓库销毁
+    // 2. 逆注册顺序销毁管理器，各自销毁自己池内的 QAction
     for (int i = m_managers.size() - 1; i >= 0; --i) {
         UiManager* manager = m_managers.at(i).manager;
         manager->shutdown();
@@ -87,15 +86,7 @@ bool AppWindow::addManager(UiManager* manager, const QString& owner)
         return false;
     }
 
-    // 注册顺序显式校验：菜单/工具条/托盘都按 action id 引用动作仓库，
-    // ActionManager 必须最先注册；否则它们 addAction 取不到 QAction，
-    // 界面会静默缺项。内置区域由 UiFrameworkPlugin 保证该顺序。
-    if (manager->id() != QStringLiteral("action")
-            && !this->manager(QStringLiteral("action"))) {
-        qWarning() << "AppWindow::addManager ActionManager 尚未注册，拒绝注册:"
-                   << manager->id();
-        return false;
-    }
+    // 各区域管理器自带动作池、自己管理自己的 QAction，注册顺序无强依赖。
 
     ManagerEntry entry;
     entry.manager = manager;
@@ -171,9 +162,17 @@ bool AppWindow::removeListener(AppWindowListener* listener)
     return true;
 }
 
-ActionManager* AppWindow::actions() const
+QAction* AppWindow::findAction(const QString& id) const
 {
-    return static_cast<ActionManager*>(manager(QStringLiteral("action")));
+    for (int i = 0; i < m_managers.size(); ++i) {
+        UiManager* m = m_managers.at(i).manager;
+        if (m) {
+            if (QAction* action = m->action(id)) {
+                return action;
+            }
+        }
+    }
+    return nullptr;
 }
 
 MenuManager* AppWindow::menus() const
@@ -209,6 +208,30 @@ WindowManager* AppWindow::windowManager() const
 TrayManager* AppWindow::tray() const
 {
     return static_cast<TrayManager*>(manager(QStringLiteral("tray")));
+}
+
+void AppWindow::showMode(const QString& mode )
+{
+    // 标题栏被扩展接管（如 Frameless）时才全屏展示；
+    // 否则必须保留系统标题栏，否则窗口既没有最小化/最大化/关闭按钮，
+    // 也没有拖动区域，看起来就像"窗口原来的内容没了"。
+    // showMode 参数优先；"auto" 保持原有"自定义标题栏才全屏"的判定
+
+    if(!isActiveWindow())
+    {
+
+        if (mode == QStringLiteral("normal")) {
+            QesApp->showNormal();
+        } else if (mode == QStringLiteral("fullscreen")) {
+            QesApp->showFullScreen();
+        } else if (mode == QStringLiteral("maximized")) {
+            QesApp->showMaximized();
+        } else if (QesApp->windowManager()->hasCustomChrome()) {
+            QesApp->showFullScreen();
+        } else {
+            QesApp->showMaximized();
+        }
+    }
 }
 
 } // namespace ui

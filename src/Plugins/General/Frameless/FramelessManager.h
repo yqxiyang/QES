@@ -44,6 +44,10 @@ public:
 
     bool isEnabled() const;
 
+    /// 设置窗口边缘缩放热区宽度（像素），默认 6
+    void setResizeBorder(int border);
+    int resizeBorder() const;
+
     /// TitleBarProvider：当前标题栏，未启用时返回 nullptr
     TitleBar* titleBar() const Q_DECL_OVERRIDE;
 
@@ -64,6 +68,7 @@ private:
     TitleBar*    m_titleBar;
     bool         m_enabled;
     Qt::WindowFlags m_oldFlags;
+    int          m_resizeBorder = 6;
 };
 
 } // namespace frameless

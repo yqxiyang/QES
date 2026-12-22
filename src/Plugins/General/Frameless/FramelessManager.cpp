@@ -96,6 +96,16 @@ void FramelessManager::disable()
     m_window->show();
 }
 
+void FramelessManager::setResizeBorder(int border)
+{
+    m_resizeBorder = border > 0 ? border : 6;
+}
+
+int FramelessManager::resizeBorder() const
+{
+    return m_resizeBorder;
+}
+
 TitleBar* FramelessManager::titleBar() const
 {
     return m_titleBar;
@@ -135,7 +145,7 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
 
     // 1. 边缘热区（最大化时不允许缩放），顶部边缘优先于标题栏拖拽区
     if (!m_window->isMaximized()) {
-        const int border = 6;
+        const int border = m_resizeBorder;
         const QRect rect = m_window->frameGeometry();
 
         const bool onLeft   = x >= rect.left() && x < rect.left() + border;

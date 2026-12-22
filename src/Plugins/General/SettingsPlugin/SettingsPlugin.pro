@@ -21,11 +21,13 @@ DEPENDS = UiFramework Frameless
 SOURCES += \
     SettingsListener.cpp \
     SettingsPlugin.cpp \
-    SettingsRegistry.cpp
+    SettingsRegistry.cpp \
+    PluginParamsPage.cpp
 
 HEADERS += \
     SettingsListener.h \
-    SettingsPlugin.h
+    SettingsPlugin.h \
+    PluginParamsPage.h
 
 # 对外公开头：其它插件据此注册/修改自己的设置页
 INC_HEADERS = \

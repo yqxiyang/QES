@@ -169,11 +169,13 @@ void HighPerformanceNetworkPlugin::init()
 
     // 配置是主体：params 里已有的实例在插件加载时即恢复并启动；
     // 之后到达的 ON 事件只补充配置里没有的实例，同名实例复用。
-    m_bridge->restoreFromParams(configured);
+    if (autoRestore()) {
+        m_bridge->restoreFromParams(configured);
+    }
 
     // 挂接"网络"设置页：仅当有已创建的 UDP/TCP 传输时才显示。
     // 无界面模式（ui=false）下 SettingsPlugin 不加载，这里也不装配 UI。
-    if (QES::RuntimeConfig::getInstance()->uiEnabled()) {
+    if (settingsPageEnabled() && QES::RuntimeConfig::getInstance()->uiEnabled()) {
         m_settings = new NetworkSettingsController(plginName(), this);
     }
     qDebug() << "HighPerformanceNetwork 插件已加载：PB/ON 事件接口就绪";

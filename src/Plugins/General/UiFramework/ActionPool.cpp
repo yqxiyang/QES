@@ -1,9 +1,4 @@
-#include "ActionManager.h"
-
-#include "ActionConsumer.h"
-#include "AppWindow.h"
-#include "MenuManager.h"
-#include "ToolBarManager.h"
+#include "ActionPool.h"
 
 #include <QAction>
 #include <QDebug>
@@ -14,8 +9,7 @@ namespace QES {
 namespace ui {
 
 ActionDesc::ActionDesc()
-    : handler(nullptr)
-    , context(nullptr)
+    : context(nullptr)
     , checkable(false)
     , enabled(true)
     , visible(true)
@@ -23,18 +17,20 @@ ActionDesc::ActionDesc()
 {
 }
 
-ActionManager::ActionManager(AppWindow* shell)
-    : UiManager(QStringLiteral("action"))
-    , m_window(shell)
+ActionPool::ActionPool(QObject* parent)
+    : m_parent(parent)
 {
 }
 
-ActionManager::~ActionManager()
+ActionPool::~ActionPool()
 {
-    // QAction 的 parent 是 AppWindow，由 Qt 父子体系统一销毁
+    for (int i = 0; i < m_items.size(); ++i) {
+        delete m_items.at(i).action;
+    }
+    m_items.clear();
 }
 
-int ActionManager::indexOf(const QString& id) const
+int ActionPool::indexOf(const QString& id) const
 {
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items.at(i).desc.id == id) {
@@ -44,18 +40,18 @@ int ActionManager::indexOf(const QString& id) const
     return -1;
 }
 
-bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
+bool ActionPool::add(const ActionDesc& desc, const QString& owner)
 {
-    if (!m_window || desc.id.isEmpty()) {
-        qWarning() << "ActionManager::addAction 动作 id 为空或 AppWindow 不可用";
+    if (!m_parent || desc.id.isEmpty()) {
+        qWarning() << "ActionPool::add 动作 id 为空或 parent 不可用";
         return false;
     }
     if (contains(desc.id)) {
-        qWarning() << "ActionManager::addAction 动作 id 重复:" << desc.id;
+        qWarning() << "ActionPool::add 动作 id 重复:" << desc.id;
         return false;
     }
 
-    QAction* action = new QAction(desc.text, m_window);
+    QAction* action = new QAction(desc.text, m_parent);
     action->setObjectName(desc.id);
     if (!desc.iconPath.isEmpty()) {
         action->setIcon(QIcon(desc.iconPath));
@@ -71,7 +67,7 @@ bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
     }
 
     if (desc.handler) {
-        void (*handler)(void*) = desc.handler;
+        ActionHandler handler = desc.handler;
         void* context = desc.context;
         QObject::connect(action, &QAction::triggered, action, [handler, context]() {
             handler(context);
@@ -86,58 +82,49 @@ bool ActionManager::addAction(const ActionDesc& desc, const QString& owner)
     return true;
 }
 
-bool ActionManager::removeAction(const QString& id)
+bool ActionPool::remove(const QString& id)
 {
     const int index = indexOf(id);
     if (index < 0) {
         return false;
     }
-
-    // 先摘除各区域引用，再销毁动作本体
-    if (m_window) {
-        // 遍历全部 manager，通知实现了 ActionConsumer 的区域摘除引用（开放扩展）
-        const QStringList ids = m_window->managerIds();
-        for (int i = 0; i < ids.size(); ++i) {
-            ActionConsumer* consumer = dynamic_cast<ActionConsumer*>(m_window->manager(ids.at(i)));
-            if (consumer) {
-                consumer->detachAction(id);
-            }
-        }
-    }
-
     delete m_items.at(index).action;
     m_items.removeAt(index);
     return true;
 }
 
-std::size_t ActionManager::removeActionsByOwner(const QString& owner)
+QStringList ActionPool::idsByOwner(const QString& owner) const
 {
-    if (owner.isEmpty()) {
-        return 0;
-    }
-
     QStringList ids;
+    if (owner.isEmpty()) {
+        return ids;
+    }
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items.at(i).owner == owner) {
             ids.append(m_items.at(i).desc.id);
         }
     }
+    return ids;
+}
 
+std::size_t ActionPool::removeByOwner(const QString& owner)
+{
+    const QStringList ids = idsByOwner(owner);
     std::size_t removed = 0;
     for (int i = 0; i < ids.size(); ++i) {
-        if (removeAction(ids.at(i))) {
+        if (remove(ids.at(i))) {
             ++removed;
         }
     }
     return removed;
 }
 
-bool ActionManager::contains(const QString& id) const
+bool ActionPool::contains(const QString& id) const
 {
     return indexOf(id) >= 0;
 }
 
-QStringList ActionManager::actionIds() const
+QStringList ActionPool::ids() const
 {
     QStringList ids;
     for (int i = 0; i < m_items.size(); ++i) {
@@ -146,22 +133,21 @@ QStringList ActionManager::actionIds() const
     return ids;
 }
 
-ActionDesc ActionManager::actionDesc(const QString& id) const
+ActionDesc ActionPool::desc(const QString& id) const
 {
     const int index = indexOf(id);
     if (index < 0) {
         return ActionDesc();
     }
-
-    ActionDesc desc = m_items.at(index).desc;
+    ActionDesc d = m_items.at(index).desc;
     const QAction* action = m_items.at(index).action;
-    desc.enabled = action->isEnabled();
-    desc.visible = action->isVisible();
-    desc.checked = action->isChecked();
-    return desc;
+    d.enabled = action->isEnabled();
+    d.visible = action->isVisible();
+    d.checked = action->isChecked();
+    return d;
 }
 
-bool ActionManager::trigger(const QString& id)
+bool ActionPool::trigger(const QString& id)
 {
     const int index = indexOf(id);
     if (index < 0 || !m_items.at(index).action->isEnabled()) {
@@ -171,7 +157,7 @@ bool ActionManager::trigger(const QString& id)
     return true;
 }
 
-bool ActionManager::setEnabled(const QString& id, bool enabled)
+bool ActionPool::setEnabled(const QString& id, bool enabled)
 {
     const int index = indexOf(id);
     if (index < 0) {
@@ -181,7 +167,7 @@ bool ActionManager::setEnabled(const QString& id, bool enabled)
     return true;
 }
 
-bool ActionManager::setVisible(const QString& id, bool visible)
+bool ActionPool::setVisible(const QString& id, bool visible)
 {
     const int index = indexOf(id);
     if (index < 0) {
@@ -191,7 +177,7 @@ bool ActionManager::setVisible(const QString& id, bool visible)
     return true;
 }
 
-bool ActionManager::setChecked(const QString& id, bool checked)
+bool ActionPool::setChecked(const QString& id, bool checked)
 {
     const int index = indexOf(id);
     if (index < 0 || !m_items.at(index).action->isCheckable()) {
@@ -201,30 +187,25 @@ bool ActionManager::setChecked(const QString& id, bool checked)
     return true;
 }
 
-bool ActionManager::isEnabled(const QString& id) const
+bool ActionPool::isEnabled(const QString& id) const
 {
     const int index = indexOf(id);
     return index >= 0 && m_items.at(index).action->isEnabled();
 }
 
-bool ActionManager::isVisible(const QString& id) const
+bool ActionPool::isVisible(const QString& id) const
 {
     const int index = indexOf(id);
     return index >= 0 && m_items.at(index).action->isVisible();
 }
 
-bool ActionManager::isChecked(const QString& id) const
+bool ActionPool::isChecked(const QString& id) const
 {
     const int index = indexOf(id);
     return index >= 0 && m_items.at(index).action->isChecked();
 }
 
-void ActionManager::removeByOwner(const QString& owner)
-{
-    removeActionsByOwner(owner);
-}
-
-QAction* ActionManager::action(const QString& id) const
+QAction* ActionPool::action(const QString& id) const
 {
     const int index = indexOf(id);
     return index >= 0 ? m_items.at(index).action : nullptr;

@@ -1,6 +1,6 @@
 #include "TrayManager.h"
 
-#include "ActionManager.h"
+#include "ActionPool.h"
 #include "AppWindow.h"
 
 #include <QAction>
@@ -11,26 +11,8 @@
 #include <QSystemTrayIcon>
 #include <QTimer>
 #include <climits>
+#include <ActionPool.h>
 
-namespace {
-
-void onShowWindow(void* context)
-{
-    Q_UNUSED(context);
-    QES::ui::AppWindow* window = QES::ui::AppWindow::instance();
-    if (window) {
-        window->showNormal();
-        window->activateWindow();
-    }
-}
-
-void onQuit(void* context)
-{
-    Q_UNUSED(context);
-    QApplication::quit();
-}
-
-} // namespace
 
 namespace QES {
 namespace ui {
@@ -38,6 +20,7 @@ namespace ui {
 TrayManager::TrayManager(AppWindow* window)
     : UiManager(QStringLiteral("tray"))
     , m_window(window)
+    , m_pool(window)
     , m_tray(nullptr)
     , m_menu(new QMenu(window))
     , m_activationHandler(nullptr)
@@ -45,29 +28,6 @@ TrayManager::TrayManager(AppWindow* window)
 {
     m_menu->setObjectName(QStringLiteral("QESTrayMenu"));
 
-    // 内置默认菜单：显示主窗口 / 退出。
-    // owner 为空 = 框架资源，不随业务插件卸载回收；
-    // 仅装配菜单，不 activate()——托盘图标默认不显示，由业务显式开启。
-    if (isAvailable()) {
-        ActionDesc showWindow;
-        showWindow.id      = QStringLiteral("tray.showWindow");
-        showWindow.text    = QStringLiteral("显示主窗口");
-        showWindow.handler = &onShowWindow;
-        m_window->actions()->addAction(showWindow);
-
-        ActionDesc quit;
-        quit.id      = QStringLiteral("tray.quit");
-        quit.text    = QStringLiteral("退出");
-        quit.handler = &onQuit;
-        m_window->actions()->addAction(quit);
-
-        addAction(QStringLiteral("tray.showWindow"), 10);
-        addSeparator(20);
-        addAction(QStringLiteral("tray.quit"), 30);
-
-
-
-    }
 }
 
 TrayManager::~TrayManager()
@@ -155,11 +115,20 @@ void TrayManager::setActivationHandler(ActivationHandler handler, void* context)
 
 bool TrayManager::addAction(const QString& actionId, int order, const QString& owner)
 {
-    QAction* action = m_window->actions()->action(actionId);
+    QAction* action = m_pool.action(actionId);
     if (!action) {
-        qWarning() << "TrayManager::addAction 动作未注册:" << actionId;
+        qWarning() << "TrayManager::addAction 动作未在本管理器注册:" << actionId;
         return false;
     }
+    return addAction(action, order, owner);
+}
+
+bool TrayManager::addAction(QAction* action, int order, const QString& owner)
+{
+    if (!action) {
+        return false;
+    }
+    const QString actionId = action->objectName();
     for (int i = 0; i < m_entries.size(); ++i) {
         if (!m_entries.at(i).separator && m_entries.at(i).actionId == actionId) {
             qWarning() << "TrayManager::addAction 动作已在托盘菜单中:" << actionId;
@@ -231,6 +200,10 @@ void TrayManager::removeByOwner(const QString& owner)
     if (owner.isEmpty()) {
         return;
     }
+
+    // 本池即将销毁的动作 id：摘引用必须先于销毁
+    const QStringList ownActionIds = m_pool.idsByOwner(owner);
+
     for (int i = m_entries.size() - 1; i >= 0; --i) {
         const Entry e = m_entries.at(i);
         if (e.owner != owner) {
@@ -242,6 +215,23 @@ void TrayManager::removeByOwner(const QString& owner)
         }
         m_entries.removeAt(i);
     }
+
+    // 先摘除本区域中对"即将销毁动作"的全部引用（引用 owner 可能与动作 owner 不同），
+    // 再销毁本管理器自己创建的动作
+    for (int i = 0; i < ownActionIds.size(); ++i) {
+        detachFromTray(ownActionIds.at(i));
+    }
+    m_pool.removeByOwner(owner);
+}
+
+bool TrayManager::createAction(const ActionDesc& desc, const QString& owner)
+{
+    return m_pool.add(desc, owner);
+}
+
+QAction* TrayManager::action(const QString& id) const
+{
+    return m_pool.action(id);
 }
 
 void TrayManager::shutdown()
@@ -249,7 +239,7 @@ void TrayManager::shutdown()
     deactivate();
 }
 
-void TrayManager::detachAction(const QString& actionId)
+void TrayManager::detachFromTray(const QString& actionId)
 {
     for (int i = m_entries.size() - 1; i >= 0; --i) {
         const Entry& e = m_entries.at(i);
