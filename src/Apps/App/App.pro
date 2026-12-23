@@ -30,6 +30,23 @@ else: unix:!android: target.path = /opt/$${TARGET}/bin
 !isEmpty(target.path): INSTALLS += target
 
 
+
+DISTFILES += QESRuntime.json
+
+# ---------- 运行配置同步 ----------
+# bin 是与操作系统无关的配置/资源根目录；QESRuntime.json 已存在时不动它
+# （保留运行期选择的皮肤）。皮肤包改由 ThemePlugin 自带并同步到 <bin>/style。
 win32 {
-    LIBS += -lws2_32
+    !exists($$G_BIN_ROOT/QESRuntime.json) {
+        QES_CFG_DST = $$shell_path($$G_BIN_ROOT/QESRuntime.json)
+        QMAKE_POST_LINK += $$quote(xcopy /Y \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))
+    }
 }
+
+unix {
+    !exists($$G_BIN_ROOT/QESRuntime.json) {
+        QES_CFG_DST = $$shell_path($$G_BIN_ROOT/QESRuntime.json)
+        QMAKE_POST_LINK += $$quote(cp -f \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))
+    }
+}
+

@@ -1,36 +1,76 @@
 # QES
 
-#### Description
-{**When you're done, you can delete the content in this README and update the file with details for others getting started with your repository**}
+**Qt 5.14.2 / C++11 · qmake · Windows (MSVC 2017) · MIT**
 
-#### Software Architecture
-Software architecture description
+QES is a Qt5 desktop application framework built around a **cross-thread event bus**.
+GUI threads, worker threads and plugins communicate only through an *event name + argument signature*
+contract, while a set of `General` base plugins assembles a complete application shell:
+main window and region managers, action pool, frameless windows, QSS themes, a settings center,
+a log dock, plus network / serial-port plugins.
 
-#### Installation
+> The full Chinese documentation lives in [README.md](README.md). This page is a short overview.
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## Key features
 
-#### Instructions
+| Capability | Notes |
+|---|---|
+| Event routing | Event name + parameter type signature; same name with different arguments never collides |
+| Cross-thread dispatch | Dispatch by subscriber thread affinity: in-thread direct call, cross-thread enqueue |
+| Publish modes | Async broadcast, sync invoke, type/instance directed publish, request with timeout |
+| Two backends | `CppEventBus` (worker thread, own driver) and `QtEventBus` (GUI event loop) |
+| Plugin host | `QES::Plugin` + `QPluginLoader` + JSON metadata; dependency-ordered loading from `plugins/` |
+| Plugin arguments | `QESRuntime.json`; `Q_PROPERTY` / `QMetaProperty` auto read-write, `QES::ParamFormat<T>` for composites, runtime write-back |
+| UI shell | `UiFramework` region managers + `ActionPool`; `Frameless` window family; `ThemePlugin` QSS themes; `SettingsPlugin` page registry |
+| Theme resources | Skin bundles compiled into qrc, released to `RuntimeConfig::runtimeRoot()/style` on startup, hot-reloadable QSS |
+| Class registry | `REG(T)` + `ClassLoader` + `Reflection` |
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## Plugins (8)
 
-#### Contribution
+| Plugin | Category | Responsibility | Depends |
+|---|---|---|---|
+| `UiFramework` | General | Main window, menu/toolbar/central/dock/status/window/tray managers, `ActionPool` | — |
+| `Frameless` | General | Frameless Widget / Dialog / MessageBox, drag & 8-way resize, title bar, native border fix | UiFramework |
+| `ThemePlugin` | General | QSS skin switching, hot detection, runtime resource deployment (`black`, `light`) | UiFramework, Frameless |
+| `SettingsPlugin` | General | Settings button + `QTabWidget` dialog, settings page registration | UiFramework, Frameless |
+| `LogPlugin` | General | Log output and dock panel | UiFramework |
+| `MultiplexSerialPort` | General | Multi-channel serial ports | — |
+| `HighPerformanceNetworkPlugin` | General | UDP / TCP / HTTP transport, PB/ON event API, network settings page | SettingsPlugin, UiFramework |
+| `DemoTest` | Business | Business plugin example | UiFramework, HighPerformanceNetworkPlugin |
 
-1.  Fork the repository
-2.  Create Feat_xxx branch
-3.  Commit your code
-4.  Create Pull Request
+`General/` holds base building-block plugins, `Business/` holds business plugins, and `TestPlugins/` is local-only (not tracked).
+Dependencies are declared in each plugin's `*.json` and mirrored by `SUBDIRS` / `*.depends` in the `.pro` files.
 
+## Build & run
 
-#### Gitee Feature
+```bat
+:: x64 Native Tools Command Prompt for VS
+set PATH=C://Qt//5.14.2//msvc2017_64//bin;%PATH%
+qmake QES.pro
+jom            :: or nmake
+bin\win\debug\App.exe
+```
 
-1.  You can use Readme\_XXX.md to support different languages, such as Readme\_en.md, Readme\_zh.md
-2.  Gitee blog [blog.gitee.com](https://blog.gitee.com)
-3.  Explore open source project [https://gitee.com/explore](https://gitee.com/explore)
-4.  The most valuable open source project [GVP](https://gitee.com/gvp)
-5.  The manual of Gitee [https://gitee.com/help](https://gitee.com/help)
-6.  The most popular members  [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+`QES::Application` creates the bus and loads plugins from `plugins/` next to the executable.
+`bin/config.ini` (used by `Launcher.exe`) selects `Mode`, `AppPath` and `WorkingDir`.
+
+## Runtime configuration
+
+`bin/QESRuntime.json` controls `ui` and per-plugin arguments (a runtime artifact, not tracked):
+
+```json
+{ "ui": true, "plugins": { "ThemePlugin": { "enable": true, "defaultStyle": "black" } } }
+```
+
+Themes live in `style/<skin>/` (`<skin>.json`, `qss/*.css`, `image/*.png`). Note that Qt resolves
+QSS `url()` relative to the **process working directory** (`<bin>/`), not the stylesheet file,
+so styles use `url(./style/<skin>/image/xxx.png)`.
+
+## Contributing
+
+1. Fork and create a feature branch; 2. follow `.clang-format` / `.clang-tidy`;
+3. do not commit `bin/`, `lib/`, `include/`, `build*/`, `.qmake.conf`;
+4. open a Pull Request describing motivation and verification.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 xiyang.

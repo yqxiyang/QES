@@ -1,0 +1,6 @@
+{
+    "name" : "HighPerformanceNetworkPlugin",
+    "version" : "1.0.0",
+    "description" : "高性能网络通信插件（UDP/TCP/HTTP），对上提供 PB/ON 事件接口",
+    "depends" : ["SettingsPlugin","UiFramework"]
+}

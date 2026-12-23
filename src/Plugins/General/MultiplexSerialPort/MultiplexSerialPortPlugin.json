@@ -1,0 +1,6 @@
+{
+    "name" : "MultiplexSerialPort",
+    "version" : "1.0.0",
+    "description" : "多路串口插件",
+    "depends" : []
+}

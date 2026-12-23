@@ -2,7 +2,6 @@
 #define PLGINLOADER_H
 #include <Plugin.h>
 #include <QPluginLoader>
-#include "SharedPointer.h"
 #include <QMap>
 #include "ClassLoader.h"
 namespace QES {
@@ -21,7 +20,11 @@ public:
      * @brief pluginName 返回插件名称
      * @return
      */
-    QString pluginName () const;
+    QString pluginName() const;
+
+    QString pluginPath() const;
+
+    QStringList pluginDepends();
 
     ShaderClassLoader classLoader();
 
