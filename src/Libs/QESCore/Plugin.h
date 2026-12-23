@@ -38,7 +38,6 @@ public:
     virtual const std::vector<fwdetail::Entry>& classInfo() = 0;
 
 
-    //       friend class SharedPointer<IPlugin>;
 };
 
 

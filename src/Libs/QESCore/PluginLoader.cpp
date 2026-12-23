@@ -113,8 +113,6 @@ bool PluginLoader::load()
 
 
     // 当前线程绑定当前插件 ClassRegistry
-
-    qDebug()<<Q_FUNC_INFO<<d->m_plgName<<d->registry;
     QES::fwdetail::RegistryScope scope(
         d->registry
         );

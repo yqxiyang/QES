@@ -1,6 +1,7 @@
 #include "FramelessManager.h"
 
-#include "FramelessTitleBar.h"
+#include "TitleBar.h"
+#include "FramelessWindowHelper.h"
 #include "AppWindow.h"
 #include "WindowManager.h"
 
@@ -27,6 +28,9 @@ FramelessManager::FramelessManager(QES::ui::AppWindow* shell)
 FramelessManager::~FramelessManager()
 {
     disable();
+    if (TitleBarProvider::instance() == this) {
+        TitleBarProvider::setInstance(nullptr);
+    }
 }
 
 bool FramelessManager::isEnabled() const
@@ -43,7 +47,7 @@ void FramelessManager::enable()
     m_oldFlags = m_window->windowFlags();
 
     // 标题栏融合菜单栏：菜单仍是同一个 QMenuBar 对象，MenuManager 无感知
-    m_titleBar = new FramelessTitleBar(m_window);
+    m_titleBar = new TitleBar(m_window);
     m_titleBar->embedMenuBar(m_window->menuBar());
     m_window->setMenuWidget(m_titleBar);
 
@@ -59,10 +63,13 @@ void FramelessManager::enable()
     HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
     const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
     SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_THICKFRAME);
+    // 主窗口背景 #031e30 对应的 COLORREF，供 DWM 边框色回退使用
+    detail::applyFramelessDwm(m_window, 0x00301E03u);
     qApp->installNativeEventFilter(this);
 #endif
 
     m_enabled = true;
+    TitleBarProvider::setInstance(this);
 }
 
 void FramelessManager::disable()
@@ -92,9 +99,26 @@ void FramelessManager::disable()
     m_window->show();
 }
 
+void FramelessManager::setResizeBorder(int border)
+{
+    m_resizeBorder = border > 0 ? border : 6;
+}
+
+int FramelessManager::resizeBorder() const
+{
+    return m_resizeBorder;
+}
+
+TitleBar* FramelessManager::titleBar() const
+{
+    return m_titleBar;
+}
+
 void FramelessManager::removeByOwner(const QString& owner)
 {
-    Q_UNUSED(owner);
+    if (m_titleBar) {
+        m_titleBar->removeByOwner(owner);
+    }
 }
 
 void FramelessManager::shutdown()
@@ -112,6 +136,18 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
     }
 
     MSG* msg = static_cast<MSG*>(message);
+    if (msg->message == WM_NCCALCSIZE && msg->wParam == TRUE
+        && msg->hwnd == reinterpret_cast<HWND>(m_window->winId())) {
+        // 客户区占满整个窗口，去掉 WS_THICKFRAME 的原生边框（顶部浅色白边）
+        *result = 0;
+        return true;
+    }
+    if (msg->message == WM_NCACTIVATE
+        && msg->hwnd == reinterpret_cast<HWND>(m_window->winId())) {
+        // 阻止激活/失活切换时系统重画原生白边
+        *result = TRUE;
+        return true;
+    }
     if (msg->message != WM_NCHITTEST
         || msg->hwnd != reinterpret_cast<HWND>(m_window->winId())) {
         return false;
@@ -124,7 +160,7 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
 
     // 1. 边缘热区（最大化时不允许缩放），顶部边缘优先于标题栏拖拽区
     if (!m_window->isMaximized()) {
-        const int border = 6;
+        const int border = m_resizeBorder;
         const QRect rect = m_window->frameGeometry();
 
         const bool onLeft   = x >= rect.left() && x < rect.left() + border;
@@ -149,7 +185,7 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
     }
 
     // 2. 标题栏拖拽区 → 系统接管移动、Aero Snap、双击最大化/还原
-    if (m_titleBar && m_titleBar->hitTestCaption(globalPos)) {
+    if (m_titleBar && m_titleBar->hitTestCaption(globalPos) && !m_window->isFullScreen()) {
         *result = HTCAPTION;
         return true;
     }

@@ -2,7 +2,6 @@
 #define PLGINLOADER_H
 #include <Plugin.h>
 #include <QPluginLoader>
-#include "SharedPointer.h"
 #include <QMap>
 #include "ClassLoader.h"
 namespace QES {

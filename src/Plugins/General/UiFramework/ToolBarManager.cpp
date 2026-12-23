@@ -1,6 +1,6 @@
 #include "ToolBarManager.h"
 
-#include "ActionManager.h"
+#include "ActionPool.h"
 #include "AppWindow.h"
 
 #include <QAction>
@@ -15,6 +15,7 @@ namespace ui {
 ToolBarManager::ToolBarManager(AppWindow* shell)
     : UiManager(QStringLiteral("toolbar"))
     , m_window(shell)
+    , m_pool(shell)
 {
 }
 
@@ -98,17 +99,28 @@ bool ToolBarManager::addAction(const QString& toolBarId,
                                int order,
                                const QString& owner)
 {
+    QAction* action = m_pool.action(actionId);
+    if (!action) {
+        qWarning() << "ToolBarManager::addAction 动作未在本管理器注册:" << actionId;
+        return false;
+    }
+    return addAction(toolBarId, action, order, owner);
+}
+
+bool ToolBarManager::addAction(const QString& toolBarId,
+                               QAction* action,
+                               int order,
+                               const QString& owner)
+{
     const int index = indexOf(toolBarId);
     if (index < 0) {
         qWarning() << "ToolBarManager::addAction 工具条不存在:" << toolBarId;
         return false;
     }
-
-    QAction* action = m_window->actions()->action(actionId);
     if (!action) {
-        qWarning() << "ToolBarManager::addAction 动作未注册:" << actionId;
         return false;
     }
+    const QString actionId = action->objectName();
 
     Bar& bar = m_bars[index];
     for (int i = 0; i < bar.entries.size(); ++i) {
@@ -191,7 +203,7 @@ bool ToolBarManager::removeAction(const QString& toolBarId, const QString& actio
     return false;
 }
 
-void ToolBarManager::detachAction(const QString& actionId)
+void ToolBarManager::detachFromBars(const QString& actionId)
 {
     for (int i = 0; i < m_bars.size(); ++i) {
         Bar& bar = m_bars[i];
@@ -210,6 +222,9 @@ void ToolBarManager::removeByOwner(const QString& owner)
     if (owner.isEmpty()) {
         return;
     }
+
+    // 本池即将销毁的动作 id：摘引用必须先于销毁
+    const QStringList ownActionIds = m_pool.idsByOwner(owner);
 
     for (int i = m_bars.size() - 1; i >= 0; --i) {
         if (m_bars.at(i).owner == owner) {
@@ -232,6 +247,23 @@ void ToolBarManager::removeByOwner(const QString& owner)
             bar.entries.removeAt(j);
         }
     }
+
+    // 先摘除本区域中对"即将销毁动作"的全部引用（引用 owner 可能与动作 owner 不同），
+    // 再销毁本管理器自己创建的动作
+    for (int i = 0; i < ownActionIds.size(); ++i) {
+        detachFromBars(ownActionIds.at(i));
+    }
+    m_pool.removeByOwner(owner);
+}
+
+bool ToolBarManager::createAction(const ActionDesc& desc, const QString& owner)
+{
+    return m_pool.add(desc, owner);
+}
+
+QAction* ToolBarManager::action(const QString& id) const
+{
+    return m_pool.action(id);
 }
 
 bool ToolBarManager::contains(const QString& id) const

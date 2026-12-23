@@ -1,7 +1,7 @@
 #ifndef QES_UI_MENUMANAGER_H
 #define QES_UI_MENUMANAGER_H
 
-#include "ActionConsumer.h"
+#include "ActionPool.h"
 #include "UiManager.h"
 
 #include <QList>
@@ -22,15 +22,14 @@ class AppWindow;
 /**
  * @brief 菜单栏管理器（区域 id："menu"）
  *
- * 菜单项只是对 ActionManager 中动作的引用：同一动作可挂到多个菜单，
+ * 自己管理自己的动作池：QAction 由本管理器 createAction() 创建并持有，
+ * 挂进菜单只是引用本池对象；也可经 action(id) 取到同一 QAction 挂到别处复用，
  * 勾选/禁用/隐藏状态由唯一的 QAction 保证同步。
  *
  * 支持多级子菜单与分隔符；全部增量装配（insertMenu/insertAction），
  * 不做全量重建，菜单展开状态与 QAction 身份不会丢失。
- *
- * 依赖顺序：先注册动作，再创建菜单，最后挂动作引用。
  */
-class UIFRAME_EXPORT MenuManager : public UiManager, public ActionConsumer
+class UIFRAME_EXPORT MenuManager : public UiManager
 {
 public:
     /**
@@ -62,15 +61,42 @@ public:
                  const QString& owner = QString());
 
     /**
-     * @brief 把动作挂进菜单
+     * @brief 创建并纳入本管理器的动作池（自己管理自己）
+     * @param desc  动作描述（id 必填且池内唯一）
+     * @param owner 资源归属名（插件 json name）
+     * @return 创建成功返回 true；id 为空或已存在返回 false
+     */
+    bool createAction(const ActionDesc& desc, const QString& owner = QString());
+
+    /**
+     * @brief 按 id 取本管理器创建的 QAction（对外获取接口）
+     * @return 共享 QAction 指针；不存在返回 nullptr；禁止 delete
+     */
+    QAction* action(const QString& id) const Q_DECL_OVERRIDE;
+
+    /**
+     * @brief 把本池动作挂进菜单
      * @param menuId   目标菜单 id
-     * @param actionId 动作 id，须已在 ActionManager 注册
+     * @param actionId 动作 id，须由本管理器 createAction() 创建
      * @param order    菜单内排序，值小者靠前
      * @param owner    资源归属名（插件 json name）
      * @return 挂接成功返回 true；菜单/动作不存在或该菜单内已挂过返回 false
      */
     bool addAction(const QString& menuId,
                    const QString& actionId,
+                   int order = 100,
+                   const QString& owner = QString());
+
+    /**
+     * @brief 把任意 QAction 挂进菜单（配合 action(id) 获取接口跨区域复用）
+     * @param menuId 目标菜单 id
+     * @param action 已存在的 QAction，其 objectName() 用作引用 id
+     * @param order  菜单内排序，值小者靠前
+     * @param owner  资源归属名（插件 json name）
+     * @return 挂接成功返回 true
+     */
+    bool addAction(const QString& menuId,
+                   QAction* action,
                    int order = 100,
                    const QString& owner = QString());
 
@@ -89,7 +115,7 @@ public:
      * @brief 删除菜单及其全部子菜单
      * @param id 菜单 id
      * @return 删除成功返回 true；菜单不存在返回 false
-     * @note 不会删除 ActionManager 中的动作
+     * @note 只摘除菜单引用，不删除本管理器动作池中的 QAction
      */
     bool removeMenu(const QString& id);
 
@@ -118,22 +144,13 @@ public:
     /**
      * @brief 回收某插件的全部菜单资源
      * @param owner 资源归属名（插件 json name）
-     * @note UiManager 接口实现：删除该 owner 的菜单，并清理其他菜单中
-     *       该 owner 的动作引用与分隔符
+     * @note UiManager 接口实现：删除该 owner 的菜单、清理其他菜单中
+     *       该 owner 的动作引用与分隔符，最后销毁本池该 owner 的动作
      */
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
-    /**
-     * @brief 动作从仓库删除时，摘除所有菜单中的对应引用
-     * @param actionId 即将删除的动作 id
-     * @note ActionConsumer 接口实现
-     */
-    void detachAction(const QString& actionId) Q_DECL_OVERRIDE;
-
 private:
     Q_DISABLE_COPY(MenuManager)
-
-    friend class ActionManager;
 
     enum EntryType { EntryAction = 0, EntrySeparator = 1, EntrySubMenu = 2 };
 
@@ -180,6 +197,12 @@ private:
     void insertActionEntry(Menu& menu, Entry& entry);
 
     /**
+     * @brief 摘除所有菜单中对某动作的引用记录（不销毁动作本体）
+     * @param actionId 动作 id
+     */
+    void detachFromMenus(const QString& actionId);
+
+    /**
      * @brief 递归收集菜单自身与全部后代 id
      * @param id  起始菜单 id
      * @param ids 输出列表，已包含的 id 不重复收集
@@ -187,6 +210,7 @@ private:
     void collectWithDescendants(const QString& id, QStringList& ids) const;
 
     AppWindow*     m_window;
+    ActionPool     m_pool;   ///< 本管理器自己的动作池
     /// 构造时缓存菜单栏：外部插件（Frameless）setMenuWidget 接管后，
     /// QMainWindow::menuBar() 可能返回空，缓存指针始终指向同一个 QMenuBar 对象
     QMenuBar*  m_menuBar;

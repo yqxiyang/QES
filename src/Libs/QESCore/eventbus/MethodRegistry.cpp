@@ -2,6 +2,7 @@
 #include "DispatchLifetime.h"
 #include "Log.h"
 
+#include <string>
 #include <utility>
 
 QES::FuncRegistry::~FuncRegistry()
@@ -40,6 +41,28 @@ void QES::FuncRegistry::add(const QES::RouteToken& token, QES::HandlerBase* pWra
 
     HandlerBucket& bucket = table[token.id];
     bucket.key = *token.descriptor;
+
+    // ON/PB 宏的静态注册器定义在头文件中：包含该头的每个插件 DLL 都会
+    // 在静态初始化期各注册一次，而 dispatchCore 按 handler × subscriber
+    // 笛卡尔积派发，重复 handler 会把一次事件的回调放大成 N 次。
+    // 在此汇聚点按 (routeId, classKey, 事件名) 去重：同一成员处理器在
+    // 进程内只保留一份；静态/自由函数 classKey 为空，不参与去重。
+    // 注意：同一类对同一事件(含签名)只应有一个处理函数，与 ON 宏语义一致。
+    if (pWrapper->isMember()) {
+        const std::string classKey = pWrapper->classKey();
+        if (!classKey.empty()) {
+            const std::string eventName = token.descriptor->name();
+            for (std::size_t i = 0; i < bucket.handlers.size(); ++i) {
+                detail::HandlerSlot::Lease lease = bucket.handlers[i]->acquire();
+                if (lease && lease->isMember()
+                    && classKey == lease->classKey()
+                    && eventName == lease->name()) {
+                    return; // 局部 slot 析构回收 pWrapper，重复项不入库
+                }
+            }
+        }
+    }
+
     bucket.handlers.push_back(slot);
     generation.fetch_add(1, std::memory_order_release);
 

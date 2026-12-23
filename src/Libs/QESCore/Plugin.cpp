@@ -1,5 +1,7 @@
 #include "Plugin.h"
 
+#include "RuntimeConfig.h"
+
 QES::Plugin::Plugin(QObject *parent): QObject(parent), m_registry(fwdetail::currentRegistry())
 {
 
@@ -37,6 +39,12 @@ void QES::Plugin::start(const QString &pluginName, const QJsonObject &metaJson)
     // 名字参与依赖解析与资源归属（ownerName），元数据供插件读取自身配置
     m_plginName = pluginName;
     m_metaJson  = metaJson;
+
+    // 启动参数经由 Qt 属性系统：先用当前 Q_PROPERTY 默认值幂等追加节点，
+    // 再把配置里的值 setProperty 注入（覆盖默认值），最后才进 init()
+    QES::RuntimeConfig* cfg = QES::RuntimeConfig::getInstance();
+    cfg->ensurePluginArgs(pluginName, cfg->collectPluginArgs(this));
+    cfg->applyPluginArgs(this, pluginName);
 
     init();
 }

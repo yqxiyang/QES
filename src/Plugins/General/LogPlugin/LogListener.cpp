@@ -21,7 +21,22 @@ LogListener::LogListener()
 
 void LogListener::onWindowReady(QES::ui::AppWindow &shell)
 {
-    shell.docks()->addDock("Log","日志",new LogView,10,QES::ui::DockBottom,"LOG");
+    const QString area = param<QString>("dockArea", QStringLiteral("Bottom"));
+    QES::ui::DockArea dockArea = QES::ui::DockBottom;
+    if (area == QStringLiteral("Left")) {
+        dockArea = QES::ui::DockLeft;
+    } else if (area == QStringLiteral("Right")) {
+        dockArea = QES::ui::DockRight;
+    } else if (area == QStringLiteral("Top")) {
+        dockArea = QES::ui::DockTop;
+    }
+
+    shell.docks()->addDock(param<QString>("dockId", QStringLiteral("Log")),
+                          param<QString>("dockTitle", QStringLiteral("日志")),
+                          new LogView,
+                          param<int>("dockOrder", 10),
+                          dockArea,
+                          ownerName());
 }
 
 QWidget *LogView::create(QWidget *parent)

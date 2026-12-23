@@ -44,6 +44,14 @@ public:
      */
     void shutdown();
 
+    /**
+     * @brief 是否仍在接收事件
+     * @return false 表示已经 shutdown（或正在关闭中）
+     * @note 只读查询，不改变派发语义；不要放进每个事件的热路径分支，
+     *       它只用于收尾判断、调试与日志。
+     */
+    bool isAccepting() const;
+
     /// 内部派发入口：共享的是生命周期控制块，不是 Subscriber 所有权。
     const std::shared_ptr<detail::SubscriberDispatchState>& dispatchState() const;
 
@@ -60,6 +68,13 @@ public:
      * @return 总线指针，跨线程投递用它把任务送回执行线程
      */
     EventBus* bus() const;
+
+protected:
+    /// 由框架基类指定总线（ServiceModule/GuiModule 用），默认构造仍绑当前线程
+    explicit Subscriber(EventBus* bus);
+
+    /// 从总线摘除订阅并置空 m_bus；供需要在 release 前脱离总线的派生类调用
+    void detachFromBus();
 
 private:
     EventBus* m_bus; ///< 构造时登记的总线，决定 handler 的执行线程

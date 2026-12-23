@@ -1,0 +1,35 @@
+#ifndef QES_SERVICEMODULE_H
+#define QES_SERVICEMODULE_H
+#include "Module.h"
+
+namespace QES {
+
+/**
+ * @brief 服务类基类：handler 自动在后台线程池线程执行（插件零线程声明）
+ * @note 析构前必须先 shutdown()；本类析构归还线程池槽位（release）。
+ */
+class QESCORE_EXPORT ServiceModule : public Module
+{
+public:
+    ServiceModule();                                       // 轮询分配一个线程池槽位
+    explicit ServiceModule(const std::string& threadName); // 指定具名线程
+    ~ServiceModule() override;
+
+    ServiceModule(const ServiceModule&) = delete;
+    ServiceModule& operator=(const ServiceModule&) = delete;
+
+private:
+    /// 内部传递：acquire 返回的总线与线程名（头文件不依赖 EventBus.h）
+    struct Slot
+    {
+        EventBus* bus;
+        std::string name;
+    };
+    explicit ServiceModule(const Slot& slot);
+    static Slot acquirePoolSlot();
+    static Slot acquireNamedSlot(const std::string& name);
+    std::string m_threadName;
+};
+
+} // namespace QES
+#endif // QES_SERVICEMODULE_H

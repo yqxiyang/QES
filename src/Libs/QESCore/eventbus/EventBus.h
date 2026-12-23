@@ -121,6 +121,10 @@ public:
     /// 判断指定线程是否为手动驱动（默认都不是）
     static bool isManualDriveThread(const std::thread::id& threadId);
 
+    /// 主界面总线（手动驱动线程，QtEventBus）；GuiModule 用它绑定 GUI 线程
+    /// @note 由 initApplication 保证已创建；取不到时退回当前线程总线
+    static EventBus* mainThreadBus();
+
     /**
      * @brief 获取指定线程的 EventBus，不存在则创建。
      * @param threadId 目标线程 id。
@@ -138,13 +142,6 @@ public:
     EventBus* findEventBus(const std::thread::id& threadId) const;
 
     /**
-     * @brief 判断指定线程是否已创建 EventBus。
-     * @param threadId 目标线程 id。
-     * @return 已创建返回 true。
-     */
-    bool hasEventBus(const std::thread::id& threadId) const;
-
-    /**
      * @brief 移除并销毁指定线程的 EventBus。
      * @param threadId 目标线程 id。
      * @return 移除成功返回 true，不存在返回 false。
@@ -153,12 +150,62 @@ public:
      */
     bool removeEventBus(const std::thread::id& threadId);
 
+    //////////////////////////////////////////////////////////////////////////
+    // 具名执行线程：框架统一创建、登记、回收，插件不再自建线程
+    //////////////////////////////////////////////////////////////////////////
+
     /**
-     * @brief 销毁全部 EventBus。
-     * @note 仅供进程退出、单元测试等场景在主线程调用；
-     *       调用前应确保所有工作线程已结束。
+     * @brief 具名线程登记项：名字、真实执行线程、总线、引用计数四者绑定
+     *
+     * 直接复用本管理器的 _buses / _mutex，不引入新的管理层；
+     * threadId 恒等于 bus->threadId()，消除「_buses 的 key 是创建者线程、
+     * affinity 却是隐藏驱动线程」造成的名实分离。
      */
-    void clearAllEventBus();
+    struct NamedThread
+    {
+        std::string     name;      ///< 线程名（进程级唯一，如 "net.io"）
+        std::thread::id threadId;  ///< 真实执行线程 = bus->threadId()
+        EventBus*       bus;       ///< 该线程的总线（不持有所有权）
+        std::size_t     refCount;  ///< acquire/release 引用计数
+
+        NamedThread() : bus(0), refCount(0) {}
+    };
+
+    /**
+     * @brief 申请（或复用）一个具名执行线程，引用计数 +1
+     * @param name 线程名；同名复用，不重复创建线程与总线
+     * @return 登记项，threadId 即该总线真实的执行线程
+     * @note 名字 -> 线程 -> 总线 -> Subscriber::affinity() 是同一条链路；
+     *       驱动线程由框架启动并由 release() 回收，插件不得自行
+     *       new std::thread / new QThread。
+     */
+    NamedThread acquire(const std::string& name);
+
+    /**
+     * @brief 归还具名线程，引用计数 -1；归零时停止并回收总线与驱动线程
+     * @return 是否真正完成回收
+     * @warning 调用前应先销毁该线程上的对象并 shutdown()，
+     *          否则 closeWait() 会等一个已退出/仍在跑的驱动线程。
+     */
+    bool release(const std::string& name);
+
+    //////////////////////////////////////////////////////////////////////////
+    // 服务线程池：启动定大小，槽位懒建总线，服务轮询均分
+    //////////////////////////////////////////////////////////////////////////
+
+    /** @brief 初始化服务线程池大小（进程内只生效一次）
+     *  @param size 槽位数；0=按硬件并发数推导；非0钳到 [2, 硬件并发数] */
+    static void initThreadPool(std::size_t size);
+
+    /// 当前线程池大小（未初始化时返回按硬件并发数推导的值）
+    static std::size_t threadPoolSize();
+
+    /** @brief 轮询取一个池内槽位（service.0 .. service.N-1）
+     *  @note 首次命中才 acquire 创建总线与驱动线程（懒加载） */
+    NamedThread acquireServiceThread();
+
+    /// 归还槽位：引用计数归零才回收总线，name 须是 acquireServiceThread 返回值
+    bool releaseServiceThread(const std::string& name);
 
     /**
      * @brief 当前已托管的 EventBus 数量。
@@ -218,6 +265,15 @@ public:
                           const SubscriberFilter &filter = SubscriberFilter());
 
     /**
+     * @brief 直接派发：忽略订阅者归属线程，在当前线程就地执行全部 handler
+     * @note 用于"非 GUI 线程同步调用 GUI 对象"等场景；调用方负责线程安全。
+     *       不跨线程投递、不等待，目标线程无需正在驱动队列。
+     * @return 第一个非空返回值
+     */
+    AnyType dispatchDirect(std::shared_ptr<EventBase> event,
+                           const SubscriberFilter &filter = SubscriberFilter());
+
+    /**
      * @brief 全局同步请求：派发并等待全部处理器执行完毕
      *
      * 同线程订阅者永远走就地调用分支，绝不会阻塞等待自己；
@@ -243,29 +299,10 @@ private:
     static  EventBusManager s_instance;
     mutable std::mutex                                  _mutex;   ///< 保护 _buses 结构本身
     std::map<std::thread::id, std::unique_ptr<EventBus> > _buses; ///< <线程id, 该线程总线>
+    std::map<std::string, NamedThread> _namedThreads; ///< <线程名, 具名线程登记项>
 };
 
 
-
-/**
- * @brief 线程作用域守卫：构造时登记本线程总线，析构时移除。
- *
- * 用于线程入口处自动完成"创建 → 使用 → 注销"的配对，
- * 避免线程退出后 _buses 里残留失效条目。
- */
-class EventBusThreadScope
-{
-public:
-    EventBusThreadScope();
-    ~EventBusThreadScope();
-
-private:
-    EventBusThreadScope(const EventBusThreadScope&) = delete;
-    EventBusThreadScope& operator=(const EventBusThreadScope&) = delete;
-
-private:
-    std::thread::id _threadId; ///< 创建它的线程 id，析构时用于精确移除
-}; // class EventBusThreadScope
 
 /**
  * @brief 创建总线实例

@@ -2,4 +2,5 @@ TEMPLATE = subdirs
 
 SUBDIRS += \
     QESCore \
-    TinyLog
+    TinyLog \
+    HighPerformanceNetwork

@@ -18,6 +18,16 @@ bool AppWindowListener::onWindowCloseRequested(AppWindow& shell)
     return true;
 }
 
+void AppWindowListener::setPlugin(QObject* plugin)
+{
+    m_plugin = plugin;
+}
+
+QObject* AppWindowListener::plugin() const
+{
+    return m_plugin;
+}
+
 void AppWindowListener::setOwnerName(const QString& owner)
 {
     m_ownerName = owner;

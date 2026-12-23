@@ -5,6 +5,8 @@
 
 #include <QString>
 
+class QAction;
+
 namespace QES {
 namespace ui {
 
@@ -12,7 +14,7 @@ namespace ui {
  * @brief 界面管理器抽象基类（框架的稳定扩展点）
  *
  * AppWindow 只认识本接口，不认识任何具体区域：
- *   - 内置区域（菜单/工具条/中央区/Dock/状态栏/窗口/动作）由 UiFrameworkPlugin 注册；
+ *   - 内置区域（菜单/工具条/中央区/Dock/状态栏/窗口/托盘）由 UiFrameworkPlugin 注册；
  *   - 外部扩展（托盘、无边框等）由各自插件实现子类并 addManager() 注册，
  *     新增功能不需要修改 UiFrameworkPlugin 任何代码（开闭原则）。
  *
@@ -34,7 +36,7 @@ public:
 
     /**
      * @brief 获取管理器唯一 id
-     * @return 全局唯一 id，如 "action"/"menu"/"dock"/"tray"
+     * @return 全局唯一 id，如 "menu"/"dock"/"tray"
      */
     QString id() const;
 
@@ -51,6 +53,16 @@ public:
      * 默认空实现；派生类可在此隐藏托盘、解除原生事件过滤器等。
      */
     virtual void shutdown();
+
+    /**
+     * @brief 按 id 取本管理器创建的 QAction（可选能力）
+     * @param id 动作 id
+     * @return 共享 QAction 指针；默认返回 nullptr
+     * @note 持有 ActionPool 的区域 override 此方法即可接入 AppWindow::findAction(id)；
+     *       只读引用，禁止 delete；挂到任意 QMenu/QToolBar 后状态天然同步。
+     *       各区域自己创建、持有、销毁，不经过任何中枢管理器。
+     */
+    virtual QAction* action(const QString& id) const;
 
 protected:
     /**

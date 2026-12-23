@@ -80,7 +80,7 @@ bool SerialManager::loadConfig(const QString &path)
         cfg.parity = static_cast<QSerialPort::Parity>(obj["parity"].toInt(0));
         cfg.stopBits = static_cast<QSerialPort::StopBits>(obj["stopBits"].toInt(1));
         cfg.flow = static_cast<QSerialPort::FlowControl>(obj["flowControl"].toInt(0));
-        cfg.enable = obj["enable"].toBool(false);
+        cfg.enable = obj["enable"].toBool(true);
 
 
         m_configList.append(cfg);

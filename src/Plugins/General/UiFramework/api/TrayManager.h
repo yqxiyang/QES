@@ -1,7 +1,7 @@
 #ifndef QES_UI_TRAY_MANAGER_H
 #define QES_UI_TRAY_MANAGER_H
 
-#include "ActionConsumer.h"
+#include "ActionPool.h"
 #include "UiManager.h"
 #include <QList>
 #include <QString>
@@ -20,8 +20,8 @@ class AppWindow;
 /**
  * @brief 系统托盘管理器（内置区域 id："tray"，AppWindow::tray() 访问）
  *
- * 托盘右键菜单与主界面菜单/工具条共享 ActionManager 中的同一份 QAction，
- * 因此"显示主窗口""退出"等动作的状态在各处天然同步。
+ * 自己管理自己的动作池：托盘菜单的 QAction 由本管理器 createAction() 创建并持有；
+ * 经 action(id) 取到同一 QAction 可挂到别处复用，状态天然同步。
  *
  * 内置默认菜单：显示主窗口 / 退出（owner 为空，不随业务插件卸载回收）。
  * 默认不显示托盘图标：业务在自己的 AppWindowListener::onWindowReady 里
@@ -33,7 +33,7 @@ class AppWindow;
  *
  * @note 全部接口仅允许 GUI 线程调用。
  */
-class UIFRAME_EXPORT TrayManager : public UiManager, public ActionConsumer
+class UIFRAME_EXPORT TrayManager : public UiManager
 {
 public:
     /**
@@ -114,13 +114,38 @@ public:
     void setActivationHandler(ActivationHandler handler, void* context);
 
     /**
-     * @brief 把动作仓库中的动作挂到托盘右键菜单
-     * @param actionId 动作 id，须已在 ActionManager 注册
+     * @brief 创建并纳入本管理器的动作池（自己管理自己）
+     * @param desc  动作描述（id 必填且池内唯一）
+     * @param owner 资源归属名（插件 json name）
+     * @return 创建成功返回 true；id 为空或已存在返回 false
+     */
+    bool createAction(const ActionDesc& desc, const QString& owner = QString());
+
+    /**
+     * @brief 按 id 取本管理器创建的 QAction（对外获取接口）
+     * @return 共享 QAction 指针；不存在返回 nullptr；禁止 delete
+     */
+    QAction* action(const QString& id) const Q_DECL_OVERRIDE;
+
+    /**
+     * @brief 把本池动作挂到托盘右键菜单
+     * @param actionId 动作 id，须由本管理器 createAction() 创建
      * @param order    菜单内排序，值小者靠前
      * @param owner    资源归属名（插件 json name）
      * @return 挂接成功返回 true；动作不存在返回 false
      */
     bool addAction(const QString& actionId,
+                   int order = 100,
+                   const QString& owner = QString());
+
+    /**
+     * @brief 把任意 QAction 挂到托盘右键菜单（配合 action(id) 获取接口跨区域复用）
+     * @param action 已存在的 QAction，其 objectName() 用作引用 id
+     * @param order  菜单内排序，值小者靠前
+     * @param owner  资源归属名（插件 json name）
+     * @return 挂接成功返回 true
+     */
+    bool addAction(QAction* action,
                    int order = 100,
                    const QString& owner = QString());
 
@@ -143,7 +168,8 @@ public:
     /**
      * @brief 回收某插件的托盘菜单资源
      * @param owner 资源归属名（插件 json name）
-     * @note UiManager 接口实现：清理该 owner 的菜单引用与分隔符
+     * @note UiManager 接口实现：清理该 owner 的菜单引用与分隔符，
+     *       最后销毁本池该 owner 的动作
      */
     void removeByOwner(const QString& owner) Q_DECL_OVERRIDE;
 
@@ -152,16 +178,14 @@ public:
      * @note UiManager 接口实现，AppWindow 关闭前调用
      */
     void shutdown() Q_DECL_OVERRIDE;
-
-    /**
-     * @brief 动作从仓库删除时摘除托盘菜单引用
-     * @param actionId 即将删除的动作 id
-     * @note ActionConsumer 接口实现
-     */
-    void detachAction(const QString& actionId) Q_DECL_OVERRIDE;
-
 private:
     Q_DISABLE_COPY(TrayManager)
+
+    /**
+     * @brief 摘除托盘菜单中对某动作的引用记录（不销毁动作本体）
+     * @param actionId 动作 id
+     */
+    void detachFromTray(const QString& actionId);
 
     struct Entry
     {
@@ -173,6 +197,7 @@ private:
     };
 
     AppWindow*       m_window;
+    ActionPool       m_pool;   ///< 本管理器自己的动作池
     QSystemTrayIcon* m_tray;
     QMenu*           m_menu;
     QList<Entry>     m_entries;

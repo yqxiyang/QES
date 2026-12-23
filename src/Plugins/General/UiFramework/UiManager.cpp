@@ -21,5 +21,10 @@ void UiManager::shutdown()
 {
 }
 
+QAction* UiManager::action(const QString&) const
+{
+    return nullptr;
+}
+
 } // namespace ui
 } // namespace QES

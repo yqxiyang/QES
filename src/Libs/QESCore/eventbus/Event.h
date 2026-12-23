@@ -18,7 +18,7 @@ public:
     virtual ~EventBase() = default;
 
     virtual AnyType invoke(HandlerBase * base , Subscriber * object) = 0;
-    virtual std::string eventName() = 0;
+    virtual const std::string& eventName() const = 0;
 
     /// 路由键：事件名 + 参数类型签名，同名不同参的事件互不干扰
     virtual const RouteKey& key() const = 0;
@@ -71,7 +71,7 @@ public:
         return m_route.id;
     }
 
-    std::string eventName() final override
+    const std::string& eventName() const final override
     {
         return key().name();
     }
