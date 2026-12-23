@@ -6,6 +6,12 @@
         <file>black/image/checkbox-unchecked_black.png</file>
         <file>black/image/radio-checked_black.png</file>
         <file>black/image/radio-unchecked_black.png</file>
+        <file>black/image/icon_min.png</file>
+        <file>black/image/icon_max.png</file>
+        <file>black/image/icon_restore.png</file>
+        <file>black/image/icon_close.png</file>
+        <file>black/image/icon_theme.png</file>
+        <file>black/image/icon_settings.png</file>
         <file>black/qss/styleBlack.css</file>
         <file>light/image/arrow_blue.png</file>
         <file>light/image/checkbox-checked_blue.png</file>
@@ -13,6 +19,12 @@
         <file>light/image/radio-checked_blue.png</file>
         <file>light/image/radio-unchecked_blue.png</file>
         <file>light/light.json</file>
+        <file>light/image/icon_min.png</file>
+        <file>light/image/icon_max.png</file>
+        <file>light/image/icon_restore.png</file>
+        <file>light/image/icon_close.png</file>
+        <file>light/image/icon_theme.png</file>
+        <file>light/image/icon_settings.png</file>
         <file>light/qss/styleLight.css</file>
     </qresource>
 </RCC>

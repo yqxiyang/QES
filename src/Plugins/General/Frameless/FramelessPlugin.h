@@ -3,12 +3,13 @@
 
 #include "UiExtension.h"
 #include "AppWindowListener.h"
-
+#include <QESCore/GuiModule.h>
 /**
  * @brief 无边框界面监听器：AppWindow 就绪时注册 FramelessManager
  */
-class FramelessUiListener : public QES::ui::AppWindowListener
+class FramelessUiListener : public QES::ui::AppWindowListener ,public QES::Module
 {
+    PB(showMode ,void *)
 public:
     void onWindowReady(QES::ui::AppWindow& shell) override;
     void onWindowClosing(QES::ui::AppWindow& shell) override;
@@ -27,7 +28,6 @@ class FramelessPlugin : public QES::ui::UiExtension
 
     // 插件启动参数：由框架经 metaObject() 注入/回写，见 plugins.<name>
     Q_PROPERTY(int titleBarHeight READ titleBarHeight WRITE setTitleBarHeight)
-    Q_PROPERTY(QString title READ title WRITE setTitle)
     Q_PROPERTY(int resizeBorder READ resizeBorder WRITE setResizeBorder)
 
     // 通用无边框窗口（FramelessWidget/Dialog/MessageBox）的默认外观

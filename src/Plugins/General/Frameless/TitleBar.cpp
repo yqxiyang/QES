@@ -2,12 +2,15 @@
 #include "TitleBarProvider.h"
 
 #include <QEvent>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLayout>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QPushButton>
 #include <QStyle>
+#include <QTimer>
 
 namespace QES {
 namespace frameless {
@@ -38,11 +41,12 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     , m_centerArea(new QWidget(this))
     , m_rightArea(new QWidget(this))
     , m_toolArea(new QWidget(this))
-    , m_title(new QLabel(m_centerArea))
+    , m_title(new QLabel(this))
     , m_minButton(new QPushButton(this))
     , m_maxButton(new QPushButton(this))
     , m_closeButton(new QPushButton(this))
     , m_height(32)
+    , m_titleGeometryPending(false)
 {
     setObjectName(QStringLiteral("QESFramelessTitleBar"));
     setFixedHeight(m_height);
@@ -70,25 +74,29 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     m_toolArea->setObjectName(QStringLiteral("QESFramelessToolArea"));
 
     // ---- 标题 ----
+    // 标题脱离布局流：以标题栏自身的中点绝对居中，左右分区再加多少控件都不会挤占它。
+    // 由 updateTitleGeometry() 把 QLabel 限制在不与左右控件重叠的安全矩形内。
     m_title->setObjectName(QStringLiteral("QESFramelessTitle"));
-    m_title->setText(window ? window->windowTitle() : QString());
+    m_titleText = window ? window->windowTitle() : QString();
+    m_title->setText(m_titleText);
     m_title->setAlignment(Qt::AlignCenter);
-    centerLayout->addWidget(m_title, 1, Qt::AlignCenter);
+    // 标题只是视觉覆盖层：鼠标穿透，标题区仍可作为拖拽区，也不遮挡中心区控件
+    m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
 
     // ---- 系统按钮 ----
     m_minButton->setObjectName(QStringLiteral("QESFramelessMinButton"));
     m_maxButton->setObjectName(QStringLiteral("QESFramelessMaxButton"));
     m_closeButton->setObjectName(QStringLiteral("QESFramelessCloseButton"));
-    applyStandardIcon(Minimize);
-    applyStandardIcon(Maximize);
-    applyStandardIcon(Close);
-
+    // 图标统一由 QSS 的 qproperty-icon 注入，这里只做尺寸与行为初始化
     QPushButton* buttons[3] = { m_minButton, m_maxButton, m_closeButton };
     for (int i = 0; i < 3; ++i) {
         buttons[i]->setFlat(true);
         buttons[i]->setFixedSize(40, m_height - 4);
+        buttons[i]->setIconSize(QSize(16, 16));
         buttons[i]->setFocusPolicy(Qt::NoFocus);
     }
+    // 初始化最大化状态属性，供 QSS 选择 max / restore 图标
+    applyStandardIcon(Maximize);
     setSystemButtonToolTip(Minimize, QStringLiteral("最小化"));
     setSystemButtonToolTip(Maximize, QStringLiteral("最大化 / 还原"));
     setSystemButtonToolTip(Close, QStringLiteral("关闭"));
@@ -104,6 +112,9 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     layout->addWidget(m_minButton);
     layout->addWidget(m_maxButton);
     layout->addWidget(m_closeButton);
+
+    m_title->raise();
+    scheduleTitleGeometry();
 
     if (m_window) {
         connect(m_minButton, &QPushButton::clicked, m_window, &QWidget::showMinimized);
@@ -129,30 +140,78 @@ TitleBar::~TitleBar()
 
 void TitleBar::setTitleText(const QString& text)
 {
-    m_title->setText(text);
+    m_titleText = text;
+    updateTitleGeometry();
 }
 
 QString TitleBar::titleText() const
 {
-    return m_title->text();
+    return m_titleText;
 }
 
 void TitleBar::setTitleAlignment(Qt::Alignment alignment)
 {
+    // 对齐只在「居中的安全矩形」内部生效，不会把标题推出中心区域
     m_title->setAlignment(alignment);
-    QHBoxLayout* centerLayout = qobject_cast<QHBoxLayout*>(m_centerArea->layout());
-    if (!centerLayout) {
+    updateTitleGeometry();
+}
+
+// ---------------- 标题几何 ----------------
+
+void TitleBar::scheduleTitleGeometry()
+{
+    if (m_titleGeometryPending) {
         return;
     }
-    Qt::Alignment itemAlignment = Qt::AlignVCenter;
-    if (alignment & Qt::AlignLeft) {
-        itemAlignment |= Qt::AlignLeft;
-    } else if (alignment & Qt::AlignRight) {
-        itemAlignment |= Qt::AlignRight;
-    } else {
-        itemAlignment |= Qt::AlignHCenter;
+    m_titleGeometryPending = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_titleGeometryPending = false;
+        updateTitleGeometry();
+    });
+}
+
+void TitleBar::updateTitleGeometry()
+{
+    if (!m_title) {
+        return;
     }
-    centerLayout->setAlignment(m_title, itemAlignment);
+    // 保证读到的是本轮布局计算后的子控件 geometry
+    if (QLayout* l = layout()) {
+        l->activate();
+    }
+
+    const int center = width() / 2;
+    int leftBoundary = 0;
+    int rightBoundary = width();
+
+    // 左侧组（菜单栏嵌在 leftArea 内，故取它的右边界即可）
+    if (m_leftArea && m_leftArea->isVisible() && m_leftArea->width() > 0) {
+        leftBoundary = qMax(leftBoundary, m_leftArea->geometry().right() + 1);
+    }
+    // 右侧组：右分区 / 工具区 / 三个系统按钮，取最靠左的边界
+    QWidget* rightParts[] = { m_rightArea, m_toolArea, m_minButton,
+                              m_maxButton, m_closeButton };
+    for (int i = 0; i < 5; ++i) {
+        QWidget* w = rightParts[i];
+        if (w && w->isVisible() && w->width() > 0) {
+            rightBoundary = qMin(rightBoundary, w->geometry().left());
+        }
+    }
+
+    // 以中点为中心取左右等量可用空间，保证标题永远落在标题栏正中
+    const int gap = 4;
+    int half = qMin(center - leftBoundary, rightBoundary - center) - gap;
+    if (half < 0) {
+        half = 0;
+    }
+    const int available = half * 2;
+
+    QFontMetrics fm(m_title->font());
+    const QString shown = fm.elidedText(m_titleText, Qt::ElideRight, available);
+    if (m_title->text() != shown) {
+        m_title->setText(shown);
+    }
+    m_title->setGeometry(center - available / 2, 0, available, height());
 }
 
 // ---------------- 分区 ----------------
@@ -350,11 +409,27 @@ void TitleBar::removeByOwner(const QString& owner)
     }
 }
 
+bool TitleBar::event(QEvent* event)
+{
+    switch (event->type()) {
+    case QEvent::Resize:
+    case QEvent::LayoutRequest:
+    case QEvent::Show:
+    case QEvent::FontChange:
+    case QEvent::StyleChange:
+        scheduleTitleGeometry();
+        break;
+    default:
+        break;
+    }
+    return QWidget::event(event);
+}
+
 bool TitleBar::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == m_window) {
         if (event->type() == QEvent::WindowTitleChange) {
-            m_title->setText(m_window->windowTitle());
+            setTitleText(m_window->windowTitle());
         } else if (event->type() == QEvent::WindowStateChange) {
             // 最大化/还原切换时更新图标
             applyStandardIcon(Maximize);
@@ -378,18 +453,20 @@ void TitleBar::applyStandardIcon(SystemButton which)
         return;
     }
 
-    switch (which) {
-    case Minimize:
-        button->setIcon(style()->standardIcon(QStyle::SP_TitleBarMinButton));
-        break;
-    case Close:
-        button->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
-        break;
-    case Maximize:
-        button->setIcon(style()->standardIcon(m_window && m_window->isMaximized()
-                                                  ? QStyle::SP_TitleBarNormalButton
-                                                  : QStyle::SP_TitleBarMaxButton));
-        break;
+    if (which == Maximize) {
+        const bool maximized = m_window
+                               && (m_window->isMaximized() || m_window->isFullScreen());
+        if (button->property("qesMaximized").toBool() != maximized) {
+            button->setProperty("qesMaximized", maximized);
+        }
+    }
+
+    // 清掉可能由 setSystemButtonIcon 设置的代码图标，重新 polish 让 QSS 的
+    // qproperty-icon 按当前主题 / 当前窗口状态重新注入
+    button->setIcon(QIcon());
+    if (QStyle* s = button->style()) {
+        s->unpolish(button);
+        s->polish(button);
     }
 }
 

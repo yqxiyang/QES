@@ -6,7 +6,6 @@
 
 #include <QDebug>
 #include <QMenu>
-#include <QStyle>
 #include <QToolButton>
 
 #include <QESCore/StyleCatalog.h>
@@ -107,7 +106,7 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
     m_button = new QToolButton();
     m_button->setObjectName(QStringLiteral("QESThemeButton"));
     m_button->setToolTip(param<QString>("buttonToolTip", QStringLiteral("切换皮肤")));
-    m_button->setIcon(m_button->style()->standardIcon(QStyle::SP_TitleBarMenuButton));
+    // 图标由当前皮肤 QSS 的 qproperty-icon 提供（切换主题自动换图）
     m_button->setIconSize(QSize(16, 16));
     m_button->setAutoRaise(true);
     m_button->setFocusPolicy(Qt::NoFocus);

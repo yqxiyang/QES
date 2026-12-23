@@ -143,6 +143,7 @@ public:
     void removeByOwner(const QString& owner);
 
 protected:
+    bool event(QEvent* event) Q_DECL_OVERRIDE;
     bool eventFilter(QObject* watched, QEvent* event) Q_DECL_OVERRIDE;
 
 private:
@@ -152,6 +153,10 @@ private:
         QString  owner;
     };
 
+    /// 布局/尺寸变化后排队一次几何更新，避免在布局计算过程中读旧 geometry
+    void scheduleTitleGeometry();
+    /// 把标题放到「以标题栏水平中点为中心、不与左右控件重叠」的安全矩形内
+    void updateTitleGeometry();
     void registerInteractive(QWidget* widget, const QString& owner);
     void applyStandardIcon(SystemButton which);
     bool isInteractive(const QPoint& localPos) const;
@@ -171,6 +176,8 @@ private:
     QList<Entry> m_widgets;      ///< 按 owner 归属记录的外部控件
     QList<Entry> m_toolButtons;  ///< 工具按钮（同样按 owner 记录）
     int          m_height;
+    QString      m_titleText;    ///< 原始标题文本（用于按可用宽度省略）
+    bool         m_titleGeometryPending;
 };
 
 } // namespace frameless

@@ -20,7 +20,9 @@
  * <bin>/style/<皮肤id>/
  *     <皮肤id>.json      描述信息（中文名、说明、指定样式文件）
  *     qss/*.css          样式文件（也允许用 css/ 或直接放在皮肤目录下）
- *     image/*.png        该皮肤自己的资源，样式里用 url(../image/xxx.png) 引用
+ *     image/*.png        该皮肤自己的资源，样式里用 url(./style/<皮肤id>/image/xxx.png) 引用
+ *                       注意：QSS 由 setStyleSheet(QString) 从字符串加载，Qt 把 url() 相对
+ *                       进程工作目录（= <bin>/）解析，不是相对样式文件所在目录
  * @endcode
  *
  * json 字段：

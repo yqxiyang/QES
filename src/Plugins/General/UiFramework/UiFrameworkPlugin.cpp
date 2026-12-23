@@ -13,6 +13,7 @@
 #include <CentralManager.h>
 #include <QDebug>
 #include <QESCore/Application.h>
+#include <QESCore/GuiModule.h>
 namespace {
 
 
@@ -26,10 +27,10 @@ void onQuit(void* context)
 } // namespace
 
 using namespace QES::ui ;
-class AppListener : public QES::ui::AppWindowListener
+class AppListener : public QES::ui::AppWindowListener, public QES::Module
 {
 
-
+    ON(showMode,showMode)
     // AppWindowListener interface
 public:
     void onWindowReady(QES::ui::AppWindow &shell) Q_DECL_OVERRIDE;

@@ -3,10 +3,14 @@
 #include "TitleBar.h"
 
 #include <QApplication>
+#include <QStyle>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <QtGlobal>
 
 #ifdef Q_OS_WIN
 #  include <windows.h>
+#  include <dwmapi.h>
 #endif
 
 namespace QES {
@@ -117,6 +121,19 @@ bool FramelessWindowHelper::nativeEventFilter(const QByteArray& eventType,
         }
         return false;
     }
+    if (msg->message == WM_NCACTIVATE) {
+        // 点击被模态弹窗禁用的父窗口时，系统用 WM_NCACTIVATE 的失活/激活帧反复闪烁弹窗。
+        // 保留这个提示效果，但把系统画出的原生白边换成红色，闪烁结束后恢复主题原色。
+        Entry* e = findByHwnd(msg->hwnd);
+        if (e && e->window) {
+            detail::flashPopup(e->window, msg->wParam == FALSE);
+            // 仍应答 TRUE，阻止系统重画 WS_THICKFRAME 的原生白边
+            // （Qt 的激活状态由 WM_ACTIVATE 更新，不受影响）
+            *result = TRUE;
+            return true;
+        }
+        return false;
+    }
     if (msg->message != WM_NCHITTEST) {
         return false;
     }
@@ -173,6 +190,15 @@ bool FramelessWindowHelper::nativeEventFilter(const QByteArray& eventType,
 
 namespace detail {
 
+namespace {
+/// 弹窗壳色 #082a40 对应的 COLORREF，旧系统 DWM 边框色回退用
+const unsigned int kPopupShellRgb = 0x00402A08u;
+/// 闪烁红 #ff4d4f 对应的 COLORREF
+const unsigned int kPopupFlashRgb = 0x004F4DFFu;
+/// 非 Windows 平台上红色闪烁帧的兜底保持时间
+const int kPopupFlashMsec = 500;
+} // namespace
+
 /// 目标必须是顶层窗口语义；构造 TitleBar 并接管布局
 TitleBar* installChrome(QWidget* window, QWidget** content, QVBoxLayout** root,
                         const FramelessWindowOptions& options)
@@ -209,6 +235,7 @@ TitleBar* installChrome(QWidget* window, QWidget** content, QVBoxLayout** root,
     HWND hwnd = reinterpret_cast<HWND>(window->winId());
     const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
     SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_THICKFRAME);
+    applyFramelessDwm(window, kPopupShellRgb);
 #endif
 
     FramelessWindowHelper::instance()->attach(window, bar, options);
@@ -232,6 +259,74 @@ void replaceContent(QWidget* area, QWidget* content)
         delete item;
     }
     l->addWidget(content);
+}
+
+void applyFramelessDwm(QWidget* window, unsigned int fallbackRgb)
+{
+#ifdef Q_OS_WIN
+    if (!window) {
+        return;
+    }
+    HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    MARGINS margins = { 0, 0, 0, 0 };
+    DwmExtendFrameIntoClientArea(hwnd, &margins);
+
+    // 优先彻底隐藏 DWM 细边框（Win11）；旧系统回退为与窗口壳同色，避免失焦白边
+    UINT none = DWMWA_COLOR_NONE;
+    if (FAILED(DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none, sizeof(none)))) {
+        COLORREF color = static_cast<COLORREF>(fallbackRgb);
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color, sizeof(color));
+    }
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(fallbackRgb);
+#endif
+}
+
+void flashPopup(QWidget* window, bool on)
+{
+    if (!window) {
+        return;
+    }
+
+    // 1. QSS 属性驱动：让 [qesPopupFlash="true"] 的红色边框规则生效 / 失效后恢复原色
+    const bool flashing = window->property("qesPopupFlash").toBool();
+    if (flashing != on) {
+        window->setProperty("qesPopupFlash", on);
+        if (QStyle* s = window->style()) {
+            s->unpolish(window);
+            s->polish(window);
+        }
+        window->update();
+    }
+
+#ifdef Q_OS_WIN
+    // 2. 同步 DWM 外缘细边框：失活帧染红，激活帧还原为无边框色（旧系统回退壳色）
+    HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    COLORREF color = static_cast<COLORREF>(on ? kPopupFlashRgb : kPopupShellRgb);
+    if (on) {
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color, sizeof(color));
+    } else {
+        UINT none = DWMWA_COLOR_NONE;
+        if (FAILED(DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none, sizeof(none)))) {
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color, sizeof(color));
+        }
+    }
+#endif
+
+    // 3. 闪烁后恢复：不依赖系统最后一帧一定是激活帧，按系统闪烁节奏兜底复原主题原色
+    if (on) {
+#ifdef Q_OS_WIN
+        const int msec = qBound(120, static_cast<int>(GetCaretBlinkTime()), 1000);
+#else
+        const int msec = kPopupFlashMsec;
+#endif
+        QTimer::singleShot(msec, window, [window]() {
+            if (window->property("qesPopupFlash").toBool()) {
+                flashPopup(window, false);
+            }
+        });
+    }
 }
 
 } // namespace detail

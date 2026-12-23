@@ -205,6 +205,7 @@ bool QssFileMonitor::applyStyleFromConfig()
 
 void QssFileMonitor::clearStyle(bool persist)
 {
+    Q_UNUSED(persist)
     if (!qApp->styleSheet().isEmpty()) {
         qApp->setStyleSheet(QString());
     }
@@ -230,6 +231,7 @@ void QssFileMonitor::reload()
 
 bool QssFileMonitor::applyFromFile(const QString& path, bool persist, const QString& styleId)
 {
+    Q_UNUSED(persist)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         reportError(QStringLiteral("样式文件无法打开: %1").arg(path));

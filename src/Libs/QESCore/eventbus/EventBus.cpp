@@ -804,6 +804,9 @@ AnyType dispatchCore(const std::shared_ptr<EventBase> &event,
 
     // 缓存命中时不再复制 handler、聚合 allSubscribers 或重复 S×H accepts。
     const std::shared_ptr<DispatchPlan> plan = dispatchPlanFor(event);
+
+    if(!plan) return result;
+
     if (plan->noHandlers) {
         if (statsOn) {
             EventStatistic::instance()->recordDropped(event->eventName());

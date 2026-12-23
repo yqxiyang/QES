@@ -217,7 +217,7 @@ void AppWindow::showMode(const QString& mode )
     // 也没有拖动区域，看起来就像"窗口原来的内容没了"。
     // showMode 参数优先；"auto" 保持原有"自定义标题栏才全屏"的判定
 
-    if(!isActiveWindow())
+//    if(!isActiveWindow())
     {
 
         if (mode == QStringLiteral("normal")) {

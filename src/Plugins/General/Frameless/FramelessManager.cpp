@@ -1,6 +1,7 @@
 #include "FramelessManager.h"
 
 #include "TitleBar.h"
+#include "FramelessWindowHelper.h"
 #include "AppWindow.h"
 #include "WindowManager.h"
 
@@ -62,6 +63,8 @@ void FramelessManager::enable()
     HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
     const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
     SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_THICKFRAME);
+    // 主窗口背景 #031e30 对应的 COLORREF，供 DWM 边框色回退使用
+    detail::applyFramelessDwm(m_window, 0x00301E03u);
     qApp->installNativeEventFilter(this);
 #endif
 
@@ -139,6 +142,12 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
         *result = 0;
         return true;
     }
+    if (msg->message == WM_NCACTIVATE
+        && msg->hwnd == reinterpret_cast<HWND>(m_window->winId())) {
+        // 阻止激活/失活切换时系统重画原生白边
+        *result = TRUE;
+        return true;
+    }
     if (msg->message != WM_NCHITTEST
         || msg->hwnd != reinterpret_cast<HWND>(m_window->winId())) {
         return false;
@@ -176,7 +185,7 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
     }
 
     // 2. 标题栏拖拽区 → 系统接管移动、Aero Snap、双击最大化/还原
-    if (m_titleBar && m_titleBar->hitTestCaption(globalPos)) {
+    if (m_titleBar && m_titleBar->hitTestCaption(globalPos) && !m_window->isFullScreen()) {
         *result = HTCAPTION;
         return true;
     }

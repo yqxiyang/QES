@@ -27,6 +27,13 @@ TitleBar* installChrome(QWidget* window, QWidget** content, QVBoxLayout** root,
                         const FramelessWindowOptions& options);
 void replaceContent(QWidget* area, QWidget* content);
 
+/// 消除 DWM 在激活/失活切换时绘制的系统原生白边（fallbackRgb 为 COLORREF）
+void applyFramelessDwm(QWidget* window, unsigned int fallbackRgb);
+
+/// 模态提示闪烁：on=true 时把弹窗外框切成红色，on=false 时恢复主题原色。
+/// 由 WM_NCACTIVATE 的失活/激活帧驱动，配合短定时器保证闪烁结束一定复原。
+void flashPopup(QWidget* window, bool on);
+
 } // namespace detail
 
 /**

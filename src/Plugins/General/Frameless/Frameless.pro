@@ -13,8 +13,8 @@ INCLUDEPATH += $$PWD/api
 # 编译期插件依赖：自动导入 UiFramework 的 api/ 头文件路径与 UiFramework.lib
 DEPENDS = UiFramework
 
-# 无边框的 Windows 原生命中测试依赖 user32（窗口样式与消息）
-win32: LIBS += -luser32
+# 无边框的 Windows 原生命中测试依赖 user32（窗口样式与消息）与 dwmapi（边框色）
+win32: LIBS += -luser32 -ldwmapi
 
 SOURCES += \
     FramelessManager.cpp \

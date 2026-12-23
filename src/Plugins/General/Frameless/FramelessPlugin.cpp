@@ -4,7 +4,7 @@
 #include "FramelessWindowHelper.h"
 #include "TitleBar.h"
 #include "AppWindow.h"
-
+#include <QPushButton>
 #include <QDebug>
 
 void FramelessUiListener::onWindowReady(QES::ui::AppWindow& shell)
@@ -28,11 +28,22 @@ void FramelessUiListener::onWindowReady(QES::ui::AppWindow& shell)
     manager->setResizeBorder(param<int>("resizeBorder", 6));
     QES::frameless::TitleBar* bar = manager->titleBar();
     if (bar) {
+        bar->setTitleAlignment(Qt::AlignCenter);
         bar->setTitleBarHeight(param<int>("titleBarHeight", 32));
-        const QString text = param<QString>("title");
-        if (!text.isEmpty()) {
-            bar->setTitleText(text);
-        }
+        QPushButton* maxBtn = bar->systemButton(QES::frameless::TitleBar::Maximize);
+        maxBtn->disconnect();
+        QObject::connect(maxBtn,&QPushButton::clicked,[this,&shell]{
+            bool isMaximized = shell.isMaximized() || shell.isFullScreen();
+            if(isMaximized){
+                shell.showNormal();
+            }
+            else{
+//                shell.showFullScreen();
+                post_showMode(&shell);
+            }
+
+        });
+
     }
 }
 

@@ -83,7 +83,7 @@ QComboBox::drop-down {
     border-bottom-right-radius: 3px;
 }
 QComboBox::down-arrow{
-        image:url(../image/arrow_blue.png);
+        image:url(./style/light/image/arrow_blue.png);
 	width:15px;
 }
 
@@ -103,11 +103,11 @@ height: 15px;
 
 QCheckBox::indicator:unchecked
 {
-image:url(../image/checkbox-unchecked_blue.png);
+image:url(./style/light/image/checkbox-unchecked_blue.png);
 }
 
 QCheckBox::indicator:checked {
-image:url(../image/checkbox-checked_blue.png);
+image:url(./style/light/image/checkbox-checked_blue.png);
 }
 
 /*单选框*/
@@ -124,13 +124,13 @@ QRadioButton::indicator {
 }
 
 QRadioButton::indicator:unchecked {
-                image: url(../image/radio-unchecked_blue.png);
+                image: url(./style/light/image/radio-unchecked_blue.png);
 
 }
 
 QRadioButton::indicator:checked {
 
-                image: url(../image/radio-checked_blue.png);
+                image: url(./style/light/image/radio-checked_blue.png);
 }
 
 QTextEdit,QPlainTextEdit,QLineEdit{
@@ -414,6 +414,32 @@ font-weight:600;
 background:transparent;
 }
 
+/* 系统按钮图标：QSS 直接注入 QIcon（qproperty-icon），两套主题各自配色 */
+QPushButton#QESFramelessMinButton
+{
+qproperty-icon:url(./style/light/image/icon_min.png);
+qproperty-iconSize:20px;
+}
+
+QPushButton#QESFramelessMaxButton
+{
+qproperty-icon:url(./style/light/image/icon_max.png);
+qproperty-iconSize:20px;
+}
+
+/* 最大化 / 全屏时切换为还原图标，状态由 TitleBar 写入 qesMaximized 属性 */
+QPushButton#QESFramelessMaxButton[qesMaximized="true"]
+{
+qproperty-icon:url(./style/light/image/icon_restore.png);
+qproperty-iconSize:20px;
+}
+
+QPushButton#QESFramelessCloseButton
+{
+qproperty-icon:url(./style/light/image/icon_close.png);
+qproperty-iconSize:20px;
+}
+
 /* 最小化 / 最大化 / 关闭 */
 QPushButton#QESFramelessMinButton,
 QPushButton#QESFramelessMaxButton,
@@ -470,6 +496,8 @@ background:#c0dbf0;
 QToolButton#QESThemeButton,
 QToolButton#QESThemeButton1
 {
+qproperty-icon:url(./style/light/image/icon_theme.png);
+qproperty-iconSize:26px;
 background:transparent;
 border:1px solid transparent;
 border-radius:5px;
@@ -508,6 +536,8 @@ width:0px;
 /* 设置按钮（SettingsPlugin） */
 QToolButton#QESSettingsButton
 {
+qproperty-icon:url(./style/light/image/icon_settings.png);
+qproperty-iconSize:26px;
 background:transparent;
 border:1px solid transparent;
 border-radius:5px;
@@ -648,6 +678,20 @@ QWidget[qesFramelessPopup="true"] QWidget#QESFramelessTitleBar
 {
 background:qlineargradient(spread:pad, x1:0, y1:0, x2:0, y2:1, stop:0 #dcebf7, stop:1 #c9dced);
 border-bottom:1px solid #1f7ab8;
+}
+
+/* 模态提示闪烁：点击被禁用的父窗口时弹窗外框短暂变红，闪烁结束自动恢复上面的主题原色 */
+QDialog[qesPopupFlash="true"],
+QMessageBox[qesPopupFlash="true"],
+QWidget[qesFramelessPopup="true"][qesPopupFlash="true"]
+{
+border:2px solid #e53935;
+}
+
+/* 闪烁帧同步染红标题栏下沿线，强化提示 */
+QWidget[qesFramelessPopup="true"][qesPopupFlash="true"] QWidget#QESFramelessTitleBar
+{
+border-bottom:2px solid #e53935;
 }
 
 /* 弹窗内容容器透出壳色 */
