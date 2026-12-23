@@ -1,14 +1,14 @@
-# QES：Qt5 / C++17 跨线程插件化事件总线（Event Bus）框架
+# QES：Qt5 跨线程事件总线 + 插件化桌面应用框架
 
-`Qt 5.14.2` · `C++17` · `qmake` · `Windows / Linux` · `MIT`
+`Qt 5.14.2` · `C++11/17` · `qmake` · `Windows (MSVC 2017)` · `MIT`
 
-**一句话**：QES 是一个基于 **Qt5 + C++17** 的 **跨线程事件总线（Event Bus）**，同时提供 **Qt 插件化加载**、**类注册表**与**类反射**能力。它让 GUI 线程、工作线程和插件之间以「事件名 + 参数签名」解耦通信，不必自己维护线程、队列和锁。
+**一句话**：QES 以「事件名 + 参数签名」的 **跨线程事件总线（Event Bus）** 为内核，向上由 `QESCore` 宿主与一组 `General` 基础插件拼出完整的桌面应用外壳 —— 主窗口与区域管理、动作池、无边框窗口族、QSS 换肤、设置中心、日志 Dock，以及网络/串口业务插件。GUI 线程、工作线程和插件之间只共享事件契约，不必自己维护线程、队列和锁，也不必互相 include 头文件。
 
 > 关键词 / Keywords：**Qt 事件总线**、**Event Bus**、发布订阅、Pub-Sub、**跨线程投递**、线程亲和性、**Qt 插件框架**、插件化、类注册表、类反射、C++17、qmake
 >
 > `Qt event bus` · `publish-subscribe` · `cross-thread dispatch` · `thread affinity` · `Qt plugin framework` · `class registry` · `reflection`
 
-> 当前阶段：**事件循环 / 事件总线已完整可用**；定向发布、插件反射与类反射已有雏形，仍在完善。
+> 当前阶段：**事件总线、插件化宿主与通用界面外壳已完整可用**；定向发布、插件反射与类反射已有雏形，仍在完善。
 
 ---
 
@@ -57,6 +57,92 @@
 | 事件清单 | `BusEventRegistry` 汇总 `ON` / `PB` 登记，可自检同名事件签名是否对得上 |
 | 插件化 | `QES::Plugin` + `QPluginLoader` + JSON 元数据，宿主扫描 `plugins/` 目录加载 |
 | 类注册 / 反射 | `REG(T)` 登记构造函数与类型特征；`ClassLoader` 可按类名创建对象，`Reflection` 查看类型与事件契约 |
+| 模块线程归属 | `ServiceModule` / `GuiModule` 明确模块归属，服务线程池统一托管工作线程，避免插件各自乱建「虚假线程」 |
+| 插件参数体系 | `QESRuntime.json` 按插件名存放配置；`Q_PROPERTY` / `QMetaProperty` 自动读写，复合类型走 `QES::ParamFormat<T>`，支持运行时回写 |
+| 插件化界面外壳 | `UiFramework` 主窗口 + 区域管理器 + `ActionPool`；`Frameless` 无边框窗口族；`ThemePlugin` QSS 换肤；`SettingsPlugin` 设置页注册 |
+| 皮肤资源化 | 皮肤包编译进 qrc，启动时按 `RuntimeConfig::runtimeRoot()` 释放到 `<bin>/style`，QSS 支持热更新与新增皮肤热感知 |
+| 无边框窗口 | Widget / Dialog / MessageBox 三类窗口、中文 `StandardButton`、标题栏绝对居中、系统按钮 QSS 图标、原生白边修复 |
+
+---
+
+## 现在的 QES：从内核到应用外壳
+
+早期版本的 QES 只是一个事件总线内核；现在它已经长成一套**可运行的桌面应用骨架**：
+
+| 层 | 位置 | 职责 |
+|---|---|---|
+| 内核层 | `src/Libs/QESCore/` | 事件总线、路由、订阅者、发布器、插件加载/管理、类注册与反射、`RuntimeConfig`、`Application`、`QssFileMonitor` |
+| 支撑库 | `src/Libs/HighPerformanceNetwork/`、`TinyLog/` | 网络传输实现与日志库（按插件需要链接） |
+| 宿主层 | `src/Apps/App/`、`src/Apps/Launcher/` | `QES::Application` 建总线 + 加载插件；Launcher 读 `config.ini` 指定 `AppPath` / `WorkingDir` |
+| 基础插件层 | `src/Plugins/General/` | 每个插件都是一块「基础构建件」，拼出界面外壳与通用能力 |
+| 业务插件层 | `src/Plugins/Business/` | 具体业务，通过事件与设置页接入，不反向依赖基础插件的实现细节 |
+
+`General` 下的所有插件都是**基础构建插件**，`Business` 下的是**业务插件**；`TestPlugins/` 仅本地测试，不入库、不参与构建。插件之间的依赖写在各自的 `*.json` 里，`General.pro` / `Plugins.pro` 的 `SUBDIRS` 与 `*.depends` 必须与之保持一致。
+
+---
+
+## 插件一览（当前 8 个）
+
+| 插件 | 分类 | 职责 | 依赖 | 对外 API / 关键运行参数 |
+|---|---|---|---|---|
+| `UiFramework` | General | 主窗口与区域管理：菜单 / 工具条 / 中央区 / Dock / 状态栏 / 窗口 / 托盘；`ActionPool` 动作注册与查找 | — | `api/AppWindow.h`、`UiManager`、`ActionPool`、`AppWindowListener`；`title`、`showMode`、`trayEnabled`、`statusMessage` |
+| `Frameless` | General | 无边框窗口体系：拖拽移动、8 向缩放、菜单栏融合标题栏、Aero Snap、原生白边修复 | UiFramework | `api/FramelessWidget.h` / `FramelessDialog.h` / `FramelessMessageBox.h` / `TitleBar.h`；`titleBarHeight`、`resizeBorder`、`defaultResizable` |
+| `ThemePlugin` | General | QSS 换肤：标题栏下拉切换皮肤、新增皮肤热感知、皮肤资源运行时释放 | UiFramework, Frameless | `style/<皮肤id>/` 皮肤包；`defaultStyle`、`buttonToolTip`、`showNoneEntry` |
+| `SettingsPlugin` | General | 标题栏设置按钮 + `QTabWidget` 设置对话框，插件可注册自己的设置页 | UiFramework, Frameless | `api/SettingsPage.h`；`dialogTitle`、`dialogSize`、`paramsPageEnabled`、`generalPageEnabled` |
+| `LogPlugin` | General | 日志输出与界面 Dock 展示 | UiFramework | `dockArea`、`dockId`、`dockTitle`、`dockOrder` |
+| `MultiplexSerialPort` | General | 多路串口通道管理 | — | `LowerPCSerailConfig.json`；`autoStart`、`configPath` |
+| `HighPerformanceNetworkPlugin` | General | UDP / TCP / HTTP 高性能通信，对上提供 `PB` / `ON` 事件接口与网络设置页 | SettingsPlugin, UiFramework | `params` 下按实例名配置 transport；`settingsPageEnabled`、`settingsPageTitle`、`autoRestore` |
+| `DemoTest` | Business | 业务插件示例 | UiFramework, HighPerformanceNetworkPlugin | — |
+
+### 界面外壳的几个要点
+
+- **动作解耦**：没有中枢式 `ActionManager`，改为 `ActionPool` 登记 `ActionDesc`，由 `UiManager::action()` / `AppWindow::findAction()` 查找；`ActionDesc::handler` 同时支持普通函数、lambda 与成员函数指针（如 `d.handler = &TrayManager::onShowWindow;`）。
+- **标题栏**：`TitleBar` 把标题脱离布局流，按标题栏水平中点定位到不与左右控件重叠的安全矩形，任意一侧增删 widget 都不会挤占标题；文本过长自动省略。
+- **无边框窗口**：三类窗口各自独立成文件，`FramelessMessageBox` 覆盖了 18 个 `QMessageBox::StandardButton` 的中文文案；Windows 原生事件层处理 `WM_NCHITTEST` / `WM_NCCALCSIZE` / `WM_NCACTIVATE` 并配合 DWM 去掉白边；模态弹窗的失焦提示闪烁保留，闪烁帧改红、结束后恢复主题原色。
+- **事件注册去重**：`ON` 宏的静态注册器会在多个 DLL 各实例化一次，`FuncRegistry::add` 在框架层按 `(routeId, classKey, 事件名)` 去重，避免 `plugindLoaded` 之类事件被重复调用。
+
+### 皮肤包与 QSS 资源
+
+一个皮肤 = 一个目录，三部分自齐：
+
+```
+<bin>/style/<皮肤id>/
+    <皮肤id>.json     描述信息（中文名、说明、指定样式文件）
+    qss/*.css         样式文件
+    image/*.png       该皮肤自己的图标资源
+```
+
+内置两套：**暗夜蓝 `black`**、**晴空白 `light`**。皮肤包通过 `style/style.qrc` 编进 `ThemePlugin.dll`，启动时由 `ThemeListener` 释放到 `RuntimeConfig::runtimeRoot()/style`，因此 Launcher 指定任意 workspace 首屏也有皮肤。系统按钮、主题按钮、设置按钮以及 checkbox / radio / 下拉箭头共 22 个图标全部由 QSS 的 `qproperty-icon` 注入，两套主题各一套配色。
+
+> **注意**：QSS 由 `qApp->setStyleSheet(QString)` 从字符串加载，Qt 把 `url()` 相对**进程工作目录**（即 `<bin>/`）解析，而不是相对样式文件所在目录。因此样式里统一写 `url(./style/<皮肤id>/image/xxx.png)`；写成 `url(../image/xxx.png)` 会解析到不存在的目录并被静默忽略。
+
+---
+
+## 插件参数与运行配置
+
+`bin/QESRuntime.json` 是启动配置（属于运行产物，不入库），`ui` 控制是否启用界面，`plugins` 下按**插件名**存放参数：
+
+```json
+{
+  "ui": true,
+  "plugins": {
+    "UiFramework": { "enable": true, "title": "QES-ES", "showMode": "auto" },
+    "ThemePlugin": { "enable": true, "defaultStyle": "black" },
+    "HighPerformanceNetworkPlugin": {
+      "enable": true,
+      "params": {
+        "UDP1": { "transportType": "UDP", "localAddress": "127.0.0.1", "localPort": 1001 }
+      }
+    }
+  }
+}
+```
+
+- `enable: false` 的插件不加载（当前默认禁用 `LogPlugin`）；
+- 插件继承 `QObject`，参数通过 `metaObject()` / `Q_PROPERTY` 自动读写，新增参数不用改框架；
+- 复合类型（如网络 transport 列表、以对象 `name` 为 key 的配置）用 `QES::ParamFormat<T>` 定制序列化；
+- `RuntimeConfig` 提供 `ensurePluginArgs` / `applyPluginArgs` / `collectPluginArgs` / `savePluginArgs`，支持启动时读取与运行时回写；
+- `SettingsPlugin` 的参数页直接展示这些参数，改完即回写配置。
 
 ---
 
@@ -381,18 +467,36 @@ QES/
 │   └── plugin_build.prf     插件配置（输出到 plugins 子目录）
 ├── src/
 │   ├── src.pro
-│   ├── Libs/QESCore/        核心库
-│   │   ├── eventbus/        总线、路由、订阅者、发布器、事件统计
-│   │   ├── Reflection/      进程级类型反射
-│   │   ├── Application.*    Qt 应用宿主（建总线 + 加载插件）
-│   │   ├── Plugin.*         IPlugin / Plugin 基类
-│   │   ├── PluginLoader.*   QPluginLoader 封装、JSON 元数据、类加载器
-│   │   ├── PluginManager.*  插件目录扫描与依赖加载
-│   │   └── ClassRegistry.*  插件级类注册表与 REG 宏
-│   ├── Apps/App/            最小宿主示例（QES::Application）
-│   ├── Apps/Launcher/       Windows 启动器（读 config.ini）
-│   └── Plugins/             插件工程：General（基础构建）/ Business（业务）；TestPlugins 仅本地测试，不入库
+│   ├── Libs/
+│   │   ├── QESCore/                    核心库
+│   │   │   ├── eventbus/               总线、路由、订阅者、发布器、事件统计
+│   │   │   ├── Reflection/             进程级类型反射
+│   │   │   ├── Application.*           Qt 应用宿主（建总线 + 加载插件）
+│   │   │   ├── Plugin.*                IPlugin / Plugin 基类
+│   │   │   ├── PluginLoader.*          QPluginLoader 封装、JSON 元数据、类加载器
+│   │   │   ├── PluginManager.*         插件目录扫描与依赖加载
+│   │   │   ├── ClassRegistry.*         插件级类注册表与 REG 宏
+│   │   │   ├── RuntimeConfig.*         运行根目录、启动配置与插件参数
+│   │   │   ├── QssFileMonitor.*        皮肤目录扫描与 QSS 热更新
+│   │   │   └── ParamFormat.*           复合参数序列化
+│   │   ├── HighPerformanceNetwork/     网络传输实现
+│   │   └── TinyLog/                    日志库
+│   ├── Apps/App/                        最小宿主示例（QES::Application）
+│   ├── Apps/Launcher/                   Windows 启动器（读 config.ini）
+│   └── Plugins/                         插件工程
+│       ├── General/                     基础构建插件（7 个，api/ 为对外头文件）
+│       │   ├── UiFramework/             主窗口与区域管理器、ActionPool
+│       │   ├── Frameless/               无边框窗口族与 TitleBar
+│       │   ├── ThemePlugin/             QSS 换肤 + style/ 皮肤包（qrc）
+│       │   ├── SettingsPlugin/          设置对话框与设置页注册
+│       │   ├── LogPlugin/               日志 Dock
+│       │   ├── MultiplexSerialPort/     多路串口
+│       │   └── HighPerformanceNetworkPlugin/  UDP/TCP/HTTP 通信
+│       ├── Business/DemoTest/           业务插件示例
+│       └── TestPlugins/                 仅本地测试，不入库
 ├── bin/<os>/<mode>/         可执行文件、QESCore.dll、plugins/
+├── bin/style/<皮肤id>/       运行时释放的皮肤包（由 qrc 生成，不入库）
+├── bin/QESRuntime.json      启动配置与插件参数（运行产物，不入库）
 ├── lib/<os>/<mode>/         导入库、PDB 符号
 ├── include/Libs/QESCore/    构建时拷贝的公共头
 ├── .screenshots/            截图 / GIF
@@ -459,8 +563,10 @@ bin/win/debug/
 - `features/common_base.prf` 里仍是 `CONFIG += c++11`；如果使用 C++17 特性，请把这里提升为 `c++17`（或在你自己的 `.pro` 中覆盖）；
 - 头文件目录 `include/Libs` 与 `INCLUDEPATH` 里的 `include/libs` 大小写不一致，Linux 下需统一；
 - `build_launcher.bat` 中写死了 VS 与仓库绝对路径，见上文；
-- `.gitignore` 忽略了 `src/Plugins/`，新插件要 `git add -f`；
-- 示例宿主 `App` 目前不显示主窗口（`MainWindow` 的创建在 `main.cpp` 中被注释），主要用于验证插件加载与反射输出。
+- `bin/` 被 `.gitignore` 忽略：`QESRuntime.json` 与 `bin/style/` 都是运行产物，不入库；皮肤源文件在 `src/Plugins/General/ThemePlugin/style/`；
+- `App/main.cpp` 不直接创建 `MainWindow`：主窗口由 `UiFramework` 插件的 `AppWindow` 构建，`Frameless` 提供无边框外壳，因此必须加载界面插件才能看到窗口；
+- QSS 的 `url()` 相对**进程工作目录**解析，不是相对样式文件；样式里必须写 `./style/<皮肤id>/image/...`，写 `../image/...` 会静默失效（详见「皮肤包与 QSS 资源」）；
+- `.gitignore` 仅忽略 `src/Plugins/TestPlugins/`，新增正式插件放 `General` 或 `Business` 并同步 `.pro` 的 `SUBDIRS` 与 `depends`。
 
 ---
 
@@ -473,6 +579,12 @@ bin/win/debug/
 - [x] 双后端：Qt 主线程走事件循环，普通线程走自带驱动线程
 - [x] 插件加载（`QPluginLoader` + JSON 元数据）、类注册表与进程级反射索引
 - [x] 事件运行统计（发布 / 派发 / 失败 / 丢弃 / 最大耗时）
+- [x] 模块线程归属（ServiceModule / GuiModule）与统一服务线程池
+- [x] 插件参数体系：Q_PROPERTY 自动读写、`ParamFormat` 复合类型、运行时回写
+- [x] FuncRegistry 按 (routeId, classKey, 事件名) 去重，消除多 DLL 静态注册重复调用
+- [x] 插件化界面外壳：UiFramework 区域管理器 + ActionPool（支持成员函数 handler）
+- [x] 无边框窗口族、中文 StandardButton、标题栏绝对居中、QSS 图标体系
+- [x] 皮肤资源化（qrc → runtimeRoot/style）、QSS 热更新与模态闪烁提示
 - [ ] 定向发布完善：插件作用域隔离、token 订阅、跨插件寻址
 - [ ] 插件反射 / 类反射：属性与方法元信息导出、跨插件类查询
 - [ ] 事件取消、优先级、背压策略
