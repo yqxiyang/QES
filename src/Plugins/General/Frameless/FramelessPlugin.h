@@ -30,6 +30,11 @@ class FramelessPlugin : public QES::ui::UiExtension
     Q_PROPERTY(QString title READ title WRITE setTitle)
     Q_PROPERTY(int resizeBorder READ resizeBorder WRITE setResizeBorder)
 
+    // 通用无边框窗口（FramelessWidget/Dialog/MessageBox）的默认外观
+    Q_PROPERTY(int defaultTitleBarHeight READ defaultTitleBarHeight WRITE setDefaultTitleBarHeight)
+    Q_PROPERTY(int defaultResizeBorder READ defaultResizeBorder WRITE setDefaultResizeBorder)
+    Q_PROPERTY(bool defaultResizable READ defaultResizable WRITE setDefaultResizable)
+
 public:
     explicit FramelessPlugin(QObject* parent = nullptr) : UiExtension(parent) {}
 
@@ -39,6 +44,13 @@ public:
     void setTitle(const QString& v) { m_title = v; }
     int resizeBorder() const { return m_resizeBorder; }
     void setResizeBorder(const int& v) { m_resizeBorder = v; }
+
+    int defaultTitleBarHeight() const { return m_defaultTitleBarHeight; }
+    void setDefaultTitleBarHeight(const int& v) { m_defaultTitleBarHeight = v; }
+    int defaultResizeBorder() const { return m_defaultResizeBorder; }
+    void setDefaultResizeBorder(const int& v) { m_defaultResizeBorder = v; }
+    bool defaultResizable() const { return m_defaultResizable; }
+    void setDefaultResizable(const bool& v) { m_defaultResizable = v; }
 
 protected:
     QES::ui::AppWindowListener* createListener() override
@@ -50,6 +62,9 @@ private:
     int        m_titleBarHeight = 32;
     QString    m_title = QString();
     int        m_resizeBorder = 6;
+    int        m_defaultTitleBarHeight = 32;
+    int        m_defaultResizeBorder = 6;
+    bool       m_defaultResizable = true;
 };
 
 #endif // QES_FRAMELESS_PLUGIN_H

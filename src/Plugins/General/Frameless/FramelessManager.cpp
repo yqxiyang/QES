@@ -133,6 +133,12 @@ bool FramelessManager::nativeEventFilter(const QByteArray& eventType,
     }
 
     MSG* msg = static_cast<MSG*>(message);
+    if (msg->message == WM_NCCALCSIZE && msg->wParam == TRUE
+        && msg->hwnd == reinterpret_cast<HWND>(m_window->winId())) {
+        // 客户区占满整个窗口，去掉 WS_THICKFRAME 的原生边框（顶部浅色白边）
+        *result = 0;
+        return true;
+    }
     if (msg->message != WM_NCHITTEST
         || msg->hwnd != reinterpret_cast<HWND>(m_window->winId())) {
         return false;

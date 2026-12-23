@@ -17,7 +17,7 @@
 #include <TrayManager.h>
 #include <QESCore/Log.h>
 #include <QESCore/RuntimeConfig.h>
-
+#include <FramelessDialog.h>
 //////////////////////////////////////////////////////////////////////////
 // 内置"通用"设置页
 
@@ -109,7 +109,7 @@ void SettingsListener::openSettings()
 {
     QES::ui::AppWindow* shell = QES::ui::AppWindow::instance();
 
-    QDialog dialog(shell);
+    QES::frameless::FramelessDialog dialog(shell);
     dialog.setObjectName(QStringLiteral("QESSettingsDialog"));
     dialog.setWindowTitle(param<QString>("dialogTitle", QStringLiteral("设置")));
     const QVariantList size = param<QVariantList>("dialogSize");
@@ -119,10 +119,12 @@ void SettingsListener::openSettings()
         dialog.resize(760, 520);
     }
 
-    QVBoxLayout* layout = new QVBoxLayout(&dialog);
+    QWidget ctx(&dialog);
+
+    QVBoxLayout* layout = new QVBoxLayout(&ctx);
     layout->setContentsMargins(8, 8, 8, 8);
 
-    QTabWidget* tabs = new QTabWidget(&dialog);
+    QTabWidget* tabs = new QTabWidget(&ctx);
     tabs->setObjectName(QStringLiteral("QESSettingsTabs"));
     layout->addWidget(tabs, 1);
 
@@ -148,10 +150,11 @@ void SettingsListener::openSettings()
         tabs->addTab(empty, QStringLiteral("设置"));
     }
 
-    QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
+//    QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+//    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
+//    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+//    layout->addWidget(buttons);
+    dialog.setContent(&ctx);
 
     QES_LOGD("SettingsPlugin: 打开设置, 页数=%d", tabs->count());
     dialog.exec();

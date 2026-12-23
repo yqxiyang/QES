@@ -10,7 +10,6 @@
 
 class QMenuBar;
 class QPushButton;
-class QMainWindow;
 class QLabel;
 
 namespace QES {
@@ -42,10 +41,11 @@ public:
 
     /**
      * @brief 构造标题栏
-     * @param window 被装饰的主窗口，可为空（仅作为普通控件使用）
+     * @param window 被装饰的顶层窗口（QMainWindow / QWidget / QDialog 均可），
+     *               可为空（仅作为普通控件使用）
      * @param parent 父对象
      */
-    explicit TitleBar(QMainWindow* window, QWidget* parent = nullptr);
+    explicit TitleBar(QWidget* window, QWidget* parent = nullptr);
 
     virtual ~TitleBar() Q_DECL_OVERRIDE;
 
@@ -156,7 +156,7 @@ private:
     void applyStandardIcon(SystemButton which);
     bool isInteractive(const QPoint& localPos) const;
 
-    QMainWindow* m_window;
+    QWidget*     m_window;
     QMenuBar*    m_menuBar;
 
     QWidget*     m_leftArea;

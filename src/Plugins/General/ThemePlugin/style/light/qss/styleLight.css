@@ -630,14 +630,30 @@ QGroupBox::title
 	color:#1f7ab8;
 }
 
-QDialog
+/*-----------------------------------------------------------弹窗层次（同主题不同色区 + 外包边）----------------------------------------------------------------*/
+/* 弹窗壳比主界面 #f4f7fa 亮一档，用 accent 色描出外边界，与主界面拉开层次 */
+QDialog,
+QMessageBox,
+QWidget[qesFramelessPopup="true"]
 {
-background:#f4f7fa;
+background:#ffffff;
+border:1px solid #8fb3cd;
+border-radius:6px;
 }
 
-QMessageBox
+/* 弹窗标题栏用更亮的色带，区别于主窗口标题栏 */
+QDialog QWidget#QESFramelessTitleBar,
+QMessageBox QWidget#QESFramelessTitleBar,
+QWidget[qesFramelessPopup="true"] QWidget#QESFramelessTitleBar
 {
-background:#f4f7fa;
+background:qlineargradient(spread:pad, x1:0, y1:0, x2:0, y2:1, stop:0 #dcebf7, stop:1 #c9dced);
+border-bottom:1px solid #1f7ab8;
+}
+
+/* 弹窗内容容器透出壳色 */
+QWidget#QESFramelessContent
+{
+background:transparent;
 }
 
 QMessageBox QLabel

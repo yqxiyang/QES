@@ -30,7 +30,7 @@ void TitleBarProvider::setInstance(TitleBarProvider* provider)
     g_titleBarProvider = provider;
 }
 
-TitleBar::TitleBar(QMainWindow* window, QWidget* parent)
+TitleBar::TitleBar(QWidget* window, QWidget* parent)
     : QWidget(parent)
     , m_window(window)
     , m_menuBar(nullptr)
