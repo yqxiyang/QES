@@ -1,4 +1,4 @@
-﻿/*-----------------------------------------------------------全局设置----------------------------------------------------------------*/
+/*-----------------------------------------------------------全局设置----------------------------------------------------------------*/
 
 QWidget{
 color:#FFFFFF;
@@ -495,11 +495,11 @@ QToolButton#QESThemeButton,
 QToolButton#QESThemeButton1
 {
 qproperty-icon:url(./style/black/image/icon_theme.png);
-qproperty-iconSize:26px;
+qproperty-iconSize:16px;
 background:transparent;
 border:1px solid transparent;
 border-radius:5px;
-padding:2px;
+padding:2px 10px;
 }
 
 QToolButton#QESThemeButton:hover,
@@ -531,15 +531,38 @@ image:none;
 width:0px;
 }
 
+/* 个人中心按钮（PersonalCenterPlugin）：挂在工具目录首位 */
+QToolButton#QESPersonalCenterButton
+{
+    qproperty-icon:url(./style/black/image/icon_personal.png);
+    qproperty-iconSize:16px;
+    background:transparent;
+    border:1px solid transparent;
+    border-radius:5px;
+    padding:2px 10px;
+}
+
+QToolButton#QESPersonalCenterButton:hover
+{
+    background:rgba(83,174,216,90);
+    border:1px solid rgba(83,174,216,220);
+}
+
+QToolButton#QESPersonalCenterButton:pressed
+{
+    background:rgba(38,126,150,230);
+    border:1px solid #53aed8;
+}
+
 /* 设置按钮（SettingsPlugin） */
 QToolButton#QESSettingsButton
 {
 qproperty-icon:url(./style/black/image/icon_settings.png);
-qproperty-iconSize:26px;
+qproperty-iconSize:16px;
 background:transparent;
 border:1px solid transparent;
 border-radius:5px;
-padding:2px;
+padding:2px 10px;
 }
 
 QToolButton#QESSettingsButton:hover
@@ -552,6 +575,81 @@ QToolButton#QESSettingsButton:pressed
 {
 background:rgba(38,126,150,230);
 border:1px solid #53aed8;
+}
+
+/* 权限管理入口（PermissionPlugin）：挂在工具目录树中的按钮 */
+QToolButton#QESPermissionAdminButton
+{
+qproperty-icon:url(./style/black/image/icon_permission.png);
+qproperty-iconSize:16px;
+background:transparent;
+border:1px solid transparent;
+border-radius:5px;
+padding:2px 10px;
+}
+
+/* 工具目录根节点（Frameless TitleBar）：默认用户图标，QSS 可覆盖 qproperty-icon */
+QToolButton#QESFramelessToolTreeButton
+{
+qproperty-icon:url(./style/black/image/icon_user.png);
+qproperty-iconSize:18px;
+background:transparent;
+border:1px solid transparent;
+border-radius:5px;
+padding:0px 6px;
+color:#E3F2FD;
+font-size:12px;
+}
+QToolButton#QESFramelessToolTreeButton:hover
+{
+background:rgba(30,136,229,90);
+border:1px solid #2E5FA3;
+}
+QToolButton#QESFramelessToolTreeButton:pressed
+{
+background:#1E88E5;
+border:1px solid #4FC3F7;
+color:#FFFFFF;
+}
+
+/* 树形工具目录弹层 */
+QFrame#QESFramelessToolTreePopup
+{
+background:#10263F;
+border:1px solid #2E5FA3;
+border-radius:6px;
+}
+QTreeWidget#QESFramelessToolTree
+{
+background:#10263F;
+color:#DCEEFF;
+border:none;
+outline:0px;
+padding:0px;
+}
+QTreeWidget#QESFramelessToolTree::item
+{
+background:transparent;
+color:#DCEEFF;
+border:none;
+padding:0px;
+}
+QTreeWidget#QESFramelessToolTree::item:hover
+{
+background:#1E88E5;
+color:#FFFFFF;
+border-radius:4px;
+}
+/* 悬停高亮由树项统一绘制，避免行内按钮再套一层边框 */
+QTreeWidget#QESFramelessToolTree QToolButton:hover
+{
+background:transparent;
+border:1px solid transparent;
+color:#FFFFFF;
+}
+QTreeWidget#QESFramelessToolTree QToolButton:pressed
+{
+color:#FFFFFF;
 }
 /*-----------------------------------------------------------标题栏背景设置----------------------------------------------------------------*/
 
@@ -703,3 +801,130 @@ background:transparent;
 color:#FFFFFF;
 }
 
+
+
+/*-----------------------------------------------------------登录卡片（PermissionPlugin，暗夜蓝）----------------------------------------------------------------*/
+/* 自绘卡片/头像/输入框颜色由 qproperty-* 注入，切肤时同步刷新 */
+QWidget#QESLoginRoot
+{
+qproperty-loginCardTop:#0D1B2A;
+qproperty-loginCardBottom:#10263F;
+qproperty-loginBorder:#2E5FA3;
+qproperty-loginShadow:#061018;
+qproperty-loginGlow:#1A5D8A;
+qproperty-loginAccent:#00E5FF;
+qproperty-loginFieldBg:#081421;
+qproperty-loginFieldBorder:#2E5FA3;
+qproperty-loginFieldIcon:#B3E5FC;
+qproperty-loginAvatarTop:#1E90FF;
+qproperty-loginAvatarBottom:#1565C0;
+qproperty-loginAvatarIcon:#FFFFFF;
+background:transparent;
+color:#E3F2FD;
+font-size:13px;
+}
+QLabel#QESLoginTitle
+{
+background:transparent;
+color:#E3F2FD;
+font-size:22px;
+font-weight:600;
+}
+QLabel#QESLoginSubtitle
+{
+background:transparent;
+color:#B3E5FC;
+font-size:12px;
+}
+QLabel#QESLoginFieldLabel
+{
+background:transparent;
+color:#B3E5FC;
+font-size:12px;
+}
+QLabel#QESLoginErrorLabel
+{
+background-color:#0A1622;
+color:#FFC107;
+border:1px solid #2E5FA3;
+border-left:3px solid #FFC107;
+border-radius:4px;
+padding:6px 8px;
+font-size:12px;
+}
+QLabel#QESLoginFooter
+{
+background:transparent;
+color:#B3E5FC;
+font-size:11px;
+}
+QFrame#QESLoginSeparator
+{
+background:#2E5FA3;
+border:none;
+max-height:1px;
+}
+QPushButton#QESLoginCloseBtn
+{
+background:transparent;
+border:none;
+border-radius:4px;
+color:#B3E5FC;
+font-size:18px;
+min-width:26px;
+max-width:26px;
+min-height:26px;
+max-height:26px;
+padding:0px;
+}
+QPushButton#QESLoginCloseBtn:hover
+{
+background:#1A5D8A;
+color:#FFFFFF;
+}
+QLineEdit#QESLoginUserEdit, QLineEdit#QESLoginPasswordEdit
+{
+background:transparent;
+border:none;
+color:#E3F2FD;
+padding-left:40px;
+padding-right:12px;
+font-size:13px;
+selection-background-color:#1E88E5;
+selection-color:#FFFFFF;
+}
+QPushButton#QESLoginSubmitBtn
+{
+background-color:qlineargradient(spread:pad, x1:0, y1:0, x2:0, y2:1, stop:0 #1E90FF, stop:1 #1565C0);
+color:#FFFFFF;
+border:1px solid #4FC3F7;
+border-radius:6px;
+font-size:15px;
+font-weight:600;
+min-height:42px;
+}
+QPushButton#QESLoginSubmitBtn:hover
+{
+background-color:qlineargradient(spread:pad, x1:0, y1:0, x2:0, y2:1, stop:0 #42A5F5, stop:1 #1E88E5);
+border:1px solid #00E5FF;
+}
+QPushButton#QESLoginSubmitBtn:pressed
+{
+background-color:#0D47A1;
+border:1px solid #4FC3F7;
+}
+QPushButton#QESLoginCancelBtn
+{
+background:transparent;
+color:#B3E5FC;
+border:1px solid #2E5FA3;
+border-radius:6px;
+font-size:13px;
+min-height:34px;
+}
+QPushButton#QESLoginCancelBtn:hover
+{
+background:#10263F;
+border:1px solid #4FC3F7;
+color:#E3F2FD;
+}

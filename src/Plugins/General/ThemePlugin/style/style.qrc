@@ -12,6 +12,9 @@
         <file>black/image/icon_close.png</file>
         <file>black/image/icon_theme.png</file>
         <file>black/image/icon_settings.png</file>
+        <file>black/image/icon_user.png</file>
+        <file>black/image/icon_personal.png</file>
+        <file>black/image/icon_permission.png</file>
         <file>black/qss/styleBlack.css</file>
         <file>light/image/arrow_blue.png</file>
         <file>light/image/checkbox-checked_blue.png</file>
@@ -25,6 +28,9 @@
         <file>light/image/icon_close.png</file>
         <file>light/image/icon_theme.png</file>
         <file>light/image/icon_settings.png</file>
+        <file>light/image/icon_user.png</file>
+        <file>light/image/icon_personal.png</file>
+        <file>light/image/icon_permission.png</file>
         <file>light/qss/styleLight.css</file>
     </qresource>
 </RCC>

@@ -1,8 +1,15 @@
 #include "SettingsListener.h"
 
 #include "AppWindow.h"
-#include "TitleBarProvider.h"
 #include "TitleBar.h"
+#include "TitleBarProvider.h"
+
+#include <FramelessDialog.h>
+#include <PermissionGuard.h>
+#include <PermissionRegistry.h>
+#include <QESCore/Log.h>
+#include <QESCore/RuntimeConfig.h>
+#include <TrayManager.h>
 
 #include <QCoreApplication>
 #include <QDialog>
@@ -13,10 +20,11 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <TrayManager.h>
-#include <QESCore/Log.h>
-#include <QESCore/RuntimeConfig.h>
-#include <FramelessDialog.h>
+
+// 权限树父节点名即插件名，勾选该节点可整组授权下面所有权限点
+QES_REGISTER_PERMISSION_GROUP("SettingsPlugin", "SettingsPlugin",
+                              "设置插件权限分组")
+
 //////////////////////////////////////////////////////////////////////////
 // 内置"通用"设置页
 
@@ -79,12 +87,15 @@ void SettingsListener::onWindowReady(QES::ui::AppWindow& shell)
 
     m_button = new QToolButton();
     m_button->setObjectName(QStringLiteral("QESSettingsButton"));
+    m_button->setText(QStringLiteral("设置"));
+    m_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_button->setToolTip(param<QString>("buttonToolTip", QStringLiteral("设置")));
     // 图标由当前皮肤 QSS 的 qproperty-icon 提供（切换主题自动换图）
     m_button->setIconSize(QSize(16, 16));
     m_button->setAutoRaise(true);
     m_button->setFocusPolicy(Qt::NoFocus);
-    m_button->setFixedSize(28, 28);
+    m_button->setFixedHeight(28);
+    m_button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     connect(m_button, &QToolButton::clicked, this, &SettingsListener::openSettings);
 
     QES::ui::ActionDesc dec;
@@ -98,7 +109,11 @@ void SettingsListener::onWindowReady(QES::ui::AppWindow& shell)
     shell.tray()->addAction(dec.id);
 
     // 放在右侧区：与换肤按钮相邻（右侧区从右向左生长，后加入的在左）
-    provider->titleBar()->addRightWidget(m_button, ownerName());
+    provider->titleBar()->addToolWidget(m_button, ownerName());
+    // 声明权限点 settings.open 并绑定按钮显隐：父节点为插件名
+    QES_PERMISSION_BIND(m_button, "settings.open", "设置",
+                        PermissionType::Button, "SettingsPlugin",
+                        "打开设置对话框");
 
     QES_LOGD("SettingsPlugin: 设置按钮已就位, 已注册设置页=%d",
              QES::settings::SettingsRegistry::instance()->pages().size());

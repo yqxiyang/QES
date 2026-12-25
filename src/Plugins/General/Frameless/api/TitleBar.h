@@ -10,18 +10,24 @@
 
 class QMenuBar;
 class QPushButton;
+class QToolButton;
 class QLabel;
+class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace QES {
 namespace frameless {
+
+class ToolTreePopup;
 
 /**
  * @brief 无边框标题栏（可扩展分区）
  *
  * 布局（从左到右）：
- *   [菜单栏][左侧区]   [中心区：标题]   [右侧区][工具按钮区][最小化][最大化][关闭]
+ *   [菜单栏][左侧区]   [中心区：标题]   [右侧区][工具按钮区][工具目录根节点][最小化][最大化][关闭]
  *
- * 左侧区、右侧区、工具按钮区都对外开放；控件所有权在加入后移交标题栏。
+ * 左侧区、右侧区、工具按钮区都对外开放；工具目录由 addToolWidget() 挂载，
+ * 控件所有权在加入后移交标题栏。
  * 拖拽移动与双击最大化仍由 FramelessManager 通过 WM_NCHITTEST 上报
  * HTCAPTION 交给系统处理（免费获得 Aero Snap），因此新增的可交互控件
  * 会自动排除在拖拽区之外。
@@ -86,11 +92,23 @@ public:
     void addRightWidget(QWidget* widget, const QString& owner = QString());
 
     /**
-     * @brief 往工具按钮区追加自定义控件（位于最小化按钮左侧）
-     * @param widget 控件，加入后所有权移交标题栏
-     * @param owner  资源归属名
+     * @brief 往工具目录的树形列表中挂载一个工具按钮
+     * @param button      按钮，加入后所有权移交标题栏；不再直接平铺到标题栏
+     * @param owner       资源归属名，用于 removeByOwner 回收
+     * @param insertFirst 为 true 时插到目录首位，默认按调用顺序追加到末尾
+     *
+     * 标题栏右侧只显示一个根节点按钮（图标 + 用户名，图标可用 QSS 的
+     * qproperty-icon 替换，默认用户图标）；点击弹出树形目录，各插件挂载的
+     * 按钮按调用顺序（或 insertFirst）列为树节点，按钮自身的图标/文字/弹窗行为保持不变。
      */
-    void addToolWidget(QWidget* widget, const QString& owner = QString());
+    void addToolWidget(QToolButton* button, const QString& owner = QString(),
+                       bool insertFirst = false);
+
+    /**
+     * @brief 设置树形根节点的显示名（通常是当前登录用户名）
+     * @param name 为空时标题栏根节点只显示图标、不显示用户名
+     */
+    void setToolTreeRootName(const QString& name);
 
     /**
      * @brief 添加一个工具按钮（截图中那排图标按钮）
@@ -153,31 +171,43 @@ private:
         QString  owner;
     };
 
+    struct ToolTreeEntry
+    {
+        QToolButton* button;
+        QString      owner;
+    };
+
     /// 布局/尺寸变化后排队一次几何更新，避免在布局计算过程中读旧 geometry
     void scheduleTitleGeometry();
     /// 把标题放到「以标题栏水平中点为中心、不与左右控件重叠」的安全矩形内
     void updateTitleGeometry();
     void registerInteractive(QWidget* widget, const QString& owner);
+    void showToolTreePopup();
+    void syncToolTreeRoot();
     void applyStandardIcon(SystemButton which);
     bool isInteractive(const QPoint& localPos) const;
 
-    QWidget*     m_window;
-    QMenuBar*    m_menuBar;
+    QWidget*      m_window;
+    QMenuBar*     m_menuBar;
 
-    QWidget*     m_leftArea;
-    QWidget*     m_centerArea;
-    QWidget*     m_rightArea;
-    QWidget*     m_toolArea;
-    QLabel*      m_title;
-    QPushButton* m_minButton;
-    QPushButton* m_maxButton;
-    QPushButton* m_closeButton;
+    QWidget*      m_leftArea;
+    QWidget*      m_centerArea;
+    QWidget*      m_rightArea;
+    QWidget*      m_toolArea;
+    QToolButton*  m_toolTreeButton;
+    ToolTreePopup* m_toolTreePopup;
+    QLabel*       m_title;
+    QPushButton*  m_minButton;
+    QPushButton*  m_maxButton;
+    QPushButton*  m_closeButton;
 
-    QList<Entry> m_widgets;      ///< 按 owner 归属记录的外部控件
-    QList<Entry> m_toolButtons;  ///< 工具按钮（同样按 owner 记录）
-    int          m_height;
-    QString      m_titleText;    ///< 原始标题文本（用于按可用宽度省略）
-    bool         m_titleGeometryPending;
+    QList<Entry>        m_widgets;       ///< 按 owner 归属记录的外部控件
+    QList<Entry>        m_toolButtons;   ///< 工具按钮（同样按 owner 记录）
+    QList<ToolTreeEntry> m_toolTreeEntries; ///< 树形目录下的工具按钮（按挂载顺序）
+    int           m_height;
+    QString       m_titleText;     ///< 原始标题文本（用于按可用宽度省略）
+    QString       m_rootName;      ///< 树形根节点显示名（用户名，权限禁用时为空）
+    bool          m_titleGeometryPending;
 };
 
 } // namespace frameless

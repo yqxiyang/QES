@@ -13,7 +13,53 @@
 #include "Windows.h"
 #include "QssFileMonitor.h"
 #include "Log.h"
+#include "Orm.h"
+#include "SqlConfig.h"
+#include <QJsonObject>
+#include <PermissionManager.h>
 using namespace QES ;
+
+namespace {
+
+// 全局数据库：整个程序只有这一份配置（QESRuntime.json 顶层 database 节点），
+// 启动时由 Storage::Orm 一次性 configure。之后所有库/插件只通过
+// Storage::Orm::sqlConnection()/getConnection() 取全局连接，不再各自配置或建独立 manager。
+void configureGlobalDatabase()
+{
+    Storage::DBConfig cfg;
+    const QJsonObject node = RuntimeConfig::getInstance()->databaseConfig();
+    if (!node.isEmpty()) {
+        cfg.driver   = node.value(QStringLiteral("driver")).toString(cfg.driver);
+        cfg.host     = node.value(QStringLiteral("host")).toString(cfg.host);
+        cfg.port     = node.value(QStringLiteral("port")).toInt(cfg.port);
+        cfg.database = node.value(QStringLiteral("database")).toString(cfg.database);
+        cfg.username = node.value(QStringLiteral("username")).toString(cfg.username);
+        cfg.password = node.value(QStringLiteral("password")).toString(cfg.password);
+        cfg.options  = node.value(QStringLiteral("options")).toString(cfg.options);
+    }
+    if (cfg.driver.trimmed().isEmpty())
+        cfg.driver = QString::fromLatin1(Storage::QES_SQL_DEFAULT_DRIVER);
+
+    // SQLite：未配置 database 时默认 <bin>/qes.db，相对路径按 <bin> 解析
+    // （不依赖进程工作目录）；":memory:" 原样保留
+    if (cfg.driver == QLatin1String(Storage::SqlDriver::SQLite)) {
+        if (cfg.database.trimmed().isEmpty())
+            cfg.database = QStringLiteral("qes.db");
+        if (cfg.database != QLatin1String(":memory:") && QDir::isRelativePath(cfg.database))
+            cfg.database = QDir(RuntimeConfig::runtimeRoot()).filePath(cfg.database);
+        cfg.database = QDir::cleanPath(cfg.database);
+    }
+
+    if (!Storage::Orm::configure(cfg)) {
+        qCritical() << "全局数据库配置失败:" << cfg.driver << cfg.database;
+        return;
+    }
+    QES_LOGD("全局数据库已配置: %s | %s",
+             cfg.driver.toUtf8().constData(),
+             cfg.database.toUtf8().constData());
+}
+
+} // namespace
 
 //BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 //{
@@ -92,6 +138,27 @@ void Application::initApplication(int argc, char **argv)
     const QString configPath = RuntimeConfig::configFilePath();
     RuntimeConfig::getInstance()->load(configPath);
 
+    // 全局数据库：按配置一次性配置 Storage，之后各库/插件只取连接
+    configureGlobalDatabase();
+
+    // 权限系统是框架级安全能力，不随插件 enable 配置启停：启动阶段固定初始化。
+    // 仅当 QESRuntime.json 顶层 permissionBypassToken 与数据库首次初始化写入的
+    // 加密解锁串一致时才跳过权限加载；否则强制激活登录与权限校验（fail-closed）。
+    {
+        const QJsonObject permArgs = RuntimeConfig::getInstance()->pluginArgs(
+                    QStringLiteral("PermissionPlugin"));
+        const bool seed = permArgs.value(QStringLiteral("seedOnStart")).toBool(true);
+        PermissionManager* pm = PermissionManager::instance();
+        if (!pm->start(seed, RuntimeConfig::getInstance()->permissionBypassToken())) {
+            qCritical() << "权限核心初始化失败（按 fail-closed 策略拒绝放行）:"
+                        << pm->lastError();
+        } else {
+            QES_LOGD("权限核心已就绪: active=%s bypassed=%s",
+                     pm->isActive() ? "true" : "false",
+                     pm->isBypassed() ? "true" : "false");
+        }
+    }
+
     // 服务线程池：配置优先，默认硬件并发数-1，统一钳制到 [2, 并发数]
     EventBusManager::initThreadPool(
         static_cast<std::size_t>(RuntimeConfig::getInstance()->threadPoolSize()));
@@ -109,6 +176,8 @@ void Application::initApplication(int argc, char **argv)
     // 静态析构时 mg 会再进一次 destroy()，此时 m_loaders 已空，无副作用。
     connect(this, &QApplication::aboutToQuit, this, []() {
         PluginManager::getInstance()->destroy();
+        // 界面插件全部卸载后再停权限核心（停后台执行器、清空内存快照）
+        PermissionManager::instance()->stop();
     });
 
     // 插件都加载完之后（各 DLL 的静态登记已完成）打印事件清单，

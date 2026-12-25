@@ -38,6 +38,10 @@ namespace QES {
  *     QES_REGISTER_PARAM_FORMAT(T) 静态登记，框架按属性类型名查表调用；
  *     未登记的类型走 QJsonValue 与 QVariant 的内置直通转换；
  *   - 被禁用的插件若被其他插件 depends 引用，依赖方在依赖解析时一并跳过。
+ *   - 安全例外：PermissionPlugin 不允许通过 enable=false 关闭（权限管理是框架
+ *     安全边界），配置禁用时仍强制加载；唯一跳过权限加载的方式是在顶层
+ *     permissionBypassToken 填写与数据库加密解锁串一致的明文，该串仅管理员
+ *     可在权限管理界面生成/轮换/吊销。
  */
 class QESCORE_EXPORT RuntimeConfig
 {
@@ -67,6 +71,16 @@ public:
 
     /// 服务线程池大小（threadPoolSize 字段，0/缺失=硬件并发数-1）
     int threadPoolSize() const;
+
+    /// 全局数据库配置（顶层 database 节点，字段与 Storage::DBConfig 同名：
+    /// driver/host/port/database/username/password/options）；未配置返回空对象
+    QJsonObject databaseConfig() const;
+
+    /// 权限解锁串（顶层 permissionBypassToken 节点，默认空）：
+    /// 与数据库首次初始化写入的加密解锁串一致时，本次启动跳过权限加载
+    QString permissionBypassToken() const;
+    /// 写回/清除顶层权限解锁串（空串表示清除）；同步更新内存缓存
+    bool setPermissionBypassToken(const QString& token);
 
     /// 读取某插件启动参数（plugins.<name> 整个对象，含 enable）；未配置返回空对象
     QJsonObject pluginArgs(const QString& pluginName) const;
@@ -104,6 +118,8 @@ private:
     bool m_uiEnabled;
     QString m_styleFile;
     int m_threadPoolSize;
+    QJsonObject m_database;
+    QString m_permissionBypassToken;
     QJsonObject m_plugins;
     QSet<QString> m_disabledPlugins;
 };

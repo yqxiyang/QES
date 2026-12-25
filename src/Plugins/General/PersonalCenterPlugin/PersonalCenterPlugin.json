@@ -1,0 +1,7 @@
+{
+    "name" : "PersonalCenterPlugin",
+    "version" : "1.0.0",
+    "description" : "个人中心插件：工具目录首位入口，查看并修改当前登录用户信息",
+    "requiresUi" : true,
+    "depends" : [ "UiFramework", "Frameless" ]
+}

@@ -82,6 +82,8 @@ bool RuntimeConfig::load(const QString& filePath)
     m_uiEnabled = true;
 //    m_styleFile = QStringLiteral("black");
     m_threadPoolSize = 0;
+    m_database = QJsonObject();
+    m_permissionBypassToken.clear();
     m_plugins = QJsonObject();
     m_disabledPlugins.clear();
 
@@ -108,6 +110,9 @@ bool RuntimeConfig::load(const QString& filePath)
 //    m_styleFile = root.value(QStringLiteral("style"))
 //                      .toString(QStringLiteral("black")).trimmed();
     m_threadPoolSize = root.value(QStringLiteral("threadPoolSize")).toInt(0);
+    m_database = root.value(QStringLiteral("database")).toObject();
+    m_permissionBypassToken = root.value(QStringLiteral("permissionBypassToken"))
+                                      .toString().trimmed();
 
     const QJsonObject plugins = root.value(QStringLiteral("plugins")).toObject();
     m_plugins = plugins;
@@ -145,6 +150,37 @@ QString RuntimeConfig::styleFile() const
 int RuntimeConfig::threadPoolSize() const
 {
     return m_threadPoolSize < 0 ? 0 : m_threadPoolSize;
+}
+
+QJsonObject RuntimeConfig::databaseConfig() const
+{
+    return m_database;
+}
+
+QString RuntimeConfig::permissionBypassToken() const
+{
+    return m_permissionBypassToken;
+}
+
+bool RuntimeConfig::setPermissionBypassToken(const QString& token)
+{
+    const QString trimmed = token.trimmed();
+    QJsonObject root = readConfigRoot();
+    if (root.isEmpty() && !QFile::exists(configFilePath())) {
+        // 配置文件不存在：用内存中的当前配置重建根对象，避免写回后丢失其它节点
+        root.insert(QStringLiteral("ui"), m_uiEnabled);
+        if (!m_database.isEmpty())
+            root.insert(QStringLiteral("database"), m_database);
+        root.insert(QStringLiteral("plugins"), m_plugins);
+    }
+    if (trimmed.isEmpty())
+        root.remove(QStringLiteral("permissionBypassToken"));
+    else
+        root.insert(QStringLiteral("permissionBypassToken"), trimmed);
+    if (!writeConfigRoot(root))
+        return false;
+    m_permissionBypassToken = trimmed;
+    return true;
 }
 
 QJsonObject RuntimeConfig::pluginArgs(const QString& pluginName) const
@@ -286,6 +322,14 @@ void RuntimeConfig::savePluginArgs(QObject* plugin, const QString& pluginName)
 
 bool RuntimeConfig::isPluginEnabled(const QString& name, const QJsonObject& metaData) const
 {
+    // 权限管理属于框架安全边界：不允许通过 enable=false 关闭；
+    // 仅界面总开关 ui=false（此时无法创建任何窗口，不存在绕过）时不加载
+    if (name == QLatin1String("PermissionPlugin")) {
+        if (m_disabledPlugins.contains(name)) {
+            qWarning() << "PermissionPlugin 不允许通过 QESRuntime.json 禁用，已强制加载";
+        }
+        return m_uiEnabled;
+    }
     if (m_disabledPlugins.contains(name)) {
         return false;
     }

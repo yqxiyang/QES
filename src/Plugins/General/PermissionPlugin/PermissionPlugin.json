@@ -1,0 +1,7 @@
+{
+    "name" : "PermissionPlugin",
+    "version" : "1.0.0",
+    "description" : "权限管理插件：登录认证、用户/角色/权限点管理与控件权限绑定，核心在 Libs/PermissionCore",
+    "requiresUi" : true,
+    "depends" : [ "UiFramework", "Frameless" ]
+}

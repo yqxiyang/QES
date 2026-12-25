@@ -1,19 +1,26 @@
 #include "ThemeListener.h"
 
 #include "AppWindow.h"
-#include "TitleBarProvider.h"
 #include "TitleBar.h"
+#include "TitleBarProvider.h"
+
+#include <PermissionGuard.h>
+#include <PermissionRegistry.h>
+#include <QESCore/Log.h>
+#include <QESCore/RuntimeConfig.h>
+#include <QESCore/StyleCatalog.h>
 
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QMenu>
 #include <QToolButton>
 
-#include <QESCore/StyleCatalog.h>
-#include <QESCore/RuntimeConfig.h>
-#include <QESCore/Log.h>
-#include <QFile>
-#include <QFileInfo>
-#include <QDir>
+// 权限树父节点名即插件名，勾选该节点可整组授权下面所有权限点
+QES_REGISTER_PERMISSION_GROUP("ThemePlugin", "ThemePlugin",
+                              "换肤插件权限分组")
+
 namespace {
 const char* const kStyleNone = "none";
 
@@ -105,20 +112,22 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
 
     m_button = new QToolButton();
     m_button->setObjectName(QStringLiteral("QESThemeButton"));
+    m_button->setText(QStringLiteral("切换皮肤"));
+    m_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_button->setToolTip(param<QString>("buttonToolTip", QStringLiteral("切换皮肤")));
     // 图标由当前皮肤 QSS 的 qproperty-icon 提供（切换主题自动换图）
     m_button->setIconSize(QSize(16, 16));
     m_button->setAutoRaise(true);
     m_button->setFocusPolicy(Qt::NoFocus);
     m_button->setPopupMode(QToolButton::InstantPopup);
-    m_button->setFixedSize(28, 28);
+    m_button->setFixedHeight(28);
+    m_button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 
     m_menu = new QMenu(m_button);
     m_button->setMenu(m_menu);
 
-    // 点击反馈：InstantPopup 一按下就弹菜单，pressed 一闪而过几乎看不见，
-    // 这里用 checkable 表示"菜单已展开"，由 QSS 的 :checked 上高亮；
-    // 顺带在每次展开前重建菜单，新增皮肤无需重启即可看到
+    // 点击按钮展开换肤列表（InstantPopup）；checkable 表示"菜单已展开"，
+    // 由 QSS 的 :checked 上高亮；每次展开前重建菜单，新增皮肤无需重启即可看到
     m_button->setCheckable(true);
     connect(m_menu, &QMenu::aboutToShow, m_button, [this]() {
         m_button->setChecked(true);
@@ -129,7 +138,11 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
     });
 
     // 放在右侧区：紧邻最小化按钮左侧
-    provider->titleBar()->addRightWidget(m_button, ownerName());
+    provider->titleBar()->addToolWidget(m_button, ownerName());
+    // 声明权限点 theme.switch 并绑定按钮显隐：父节点为插件名
+    QES_PERMISSION_BIND(m_button, "theme.switch", "切换皮肤",
+                        PermissionType::Button, "ThemePlugin",
+                        "展开皮肤列表");
 
     // 皮肤列表/中文名由核心的 StyleCatalog 提供
     QES::StyleCatalog* catalog = QES::styleCatalog();

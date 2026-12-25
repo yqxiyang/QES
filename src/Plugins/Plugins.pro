@@ -6,7 +6,8 @@ system('echo CONFIG += plugin_build  >> $$PWD/.qmake.conf')
 
 SUBDIRS += \
     General \
-    Business
+    Business \
+    TestPlugins
 
 # 构建顺序必须与插件 json 的 depends 一致：
 # UiFramework 是全部界面插件的基础，先进 General 构建完成，

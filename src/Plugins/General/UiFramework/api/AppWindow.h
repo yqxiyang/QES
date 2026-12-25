@@ -167,8 +167,22 @@ public:
 
 
     /**
-     * @brief showMode
-     * @param mode
+     * @brief 设置主界面准入（是否允许显示主界面）
+     * @param allowed true 允许；false 时 showMode() 不产生任何显示动作
+     *
+     * 用于"登录前只显示登录窗"这类首屏门禁：依赖 UiFramework 的能力插件
+     * 在自己的 init() 里置 false，登录成功后再置 true 并请求 showMode。
+     * 默认 true，未接入门禁时框架行为与原来完全一致。
+     * @note 显示动作始终由 AppWindow::showMode() 执行，本开关只做准入判定
+     */
+    void setMainWindowAccess(bool allowed);
+
+    /// 主界面当前是否准入（默认 true）
+    bool mainWindowAccess() const;
+
+    /**
+     * @brief 按 mode 显示主界面（准入关闭时直接返回）
+     * @param mode normal / maximized / fullscreen / auto
      */
     void showMode(const QString &mode);
 
@@ -207,6 +221,7 @@ private:
 
     QList<ManagerEntry>  m_managers;
     QList<AppWindowListener*> m_listeners;
+    bool m_mainWindowAccess = true;
 };
 
 } // namespace ui

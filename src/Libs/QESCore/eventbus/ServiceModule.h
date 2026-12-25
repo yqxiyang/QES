@@ -2,6 +2,8 @@
 #define QES_SERVICEMODULE_H
 #include "Module.h"
 
+#include <functional>
+
 namespace QES {
 
 /**
@@ -11,9 +13,22 @@ namespace QES {
 class QESCORE_EXPORT ServiceModule : public Module
 {
 public:
+    /// 投递到本模块所属后台线程执行的裸任务（不经过事件名/签名登记）
+    typedef std::function<void()> Task;
+
     ServiceModule();                                       // 轮询分配一个线程池槽位
     explicit ServiceModule(const std::string& threadName); // 指定具名线程
     ~ServiceModule() override;
+
+    /**
+     * @brief 把任务投递到本 ServiceModule 绑定的后台线程执行
+     *
+     * 用于「同一插件内已经拿到对象、直接接口调用」的场景：调用方不必为了
+     * 换线程而声明 ON/PB 事件，也不必自建线程；任务仍由框架线程池的
+     * 具名总线驱动。shutdown() 之后拒绝投递。
+     * @note 任务内捕获的对象生命周期由调用方负责（可用存活标记保护）。
+     */
+    void postTask(const Task& task);
 
     ServiceModule(const ServiceModule&) = delete;
     ServiceModule& operator=(const ServiceModule&) = delete;
