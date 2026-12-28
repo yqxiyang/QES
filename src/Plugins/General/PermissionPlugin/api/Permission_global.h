@@ -1,0 +1,12 @@
+#ifndef QES_PERMISSION_GLOBAL_H
+#define QES_PERMISSION_GLOBAL_H
+
+#include <QtCore/qglobal.h>
+
+#if defined(PERMISSION_LIBRARY)
+#  define PERMISSION_EXPORT Q_DECL_EXPORT
+#else
+#  define PERMISSION_EXPORT Q_DECL_IMPORT
+#endif
+
+#endif // QES_PERMISSION_GLOBAL_H

@@ -39,6 +39,16 @@ ServiceModule::ServiceModule(const Slot& slot)
 {
 }
 
+void ServiceModule::postTask(const Task& task)
+{
+    if (!isAccepting() || !task)
+        return;
+    // CppEventBus::post 内部加锁入队并唤醒驱动线程，可安全跨线程调用；
+    // 此处不捕获 this，排队任务不会引用已析构的 ServiceModule 对象。
+    if (EventBus* bus = this->bus())
+        bus->post(task);
+}
+
 ServiceModule::~ServiceModule()
 {
     Subscriber::shutdown();

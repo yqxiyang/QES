@@ -14,9 +14,11 @@ namespace ui {
  * @brief 界面管理器抽象基类（框架的稳定扩展点）
  *
  * AppWindow 只认识本接口，不认识任何具体区域：
- *   - 内置区域（菜单/工具条/中央区/Dock/状态栏/窗口/托盘）由 UiFrameworkPlugin 注册；
- *   - 外部扩展（托盘、无边框等）由各自插件实现子类并 addManager() 注册，
- *     新增功能不需要修改 UiFrameworkPlugin 任何代码（开闭原则）。
+ *   - 内置区域（菜单/工具条/中央区/Dock/状态栏/窗口/托盘）同样由
+ *     ManagerFactoryRegistry 描述并装配；
+ *   - 外部扩展（无边框等）由各自插件实现子类，经
+ *     ManagerFactoryRegistry::registerFactory() 描述注册，框架按 order
+ *     创建并挂载，新增功能不需要修改 UiFrameworkPlugin 任何代码（开闭原则）。
  *
  * 生命周期：所有权归 AppWindow，逆注册顺序 shutdown + delete。
  * 插件卸载时 AppWindow::removeByOwner(owner) 会先让所有 manager 清理该 owner

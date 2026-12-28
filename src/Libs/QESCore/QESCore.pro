@@ -1,5 +1,5 @@
 
-QT       += core gui
+QT       += core gui sql
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 TEMPLATE = lib
@@ -8,6 +8,14 @@ DEFINES += QESCORE_LIBRARY
 DEFINES += QT_DEPRECATED_WARNINGS
 
 INCLUDEPATH += $$PWD/eventbus $$PWD/Reflection
+# 全局数据库：启动时按 QESRuntime.json 的 database 节点一次性 configure Storage
+INCLUDEPATH += $$G_INC_ROOT/Libs/Storage
+LIBS += -lStorage
+
+# 权限核心：Application 启动阶段固定初始化（不受插件 enable 配置影响），
+# 仅当 QESRuntime.json 的 permissionBypassToken 与数据库加密解锁串一致时才跳过
+INCLUDEPATH += $$G_INC_ROOT/Libs/PermissionCore
+LIBS += -lPermissionCore
 
 win32 {
     LIBS += -lws2_32

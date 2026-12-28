@@ -18,8 +18,8 @@ class AppWindow;
  * 插件不需要继承任何"UI 插件基类"，只要实现本接口并注册到 AppWindow，
  * 就能在 onWindowReady() 里通过各区域 manager（MenuManager / ToolBarManager /
  * CentralManager / DockManager / StatusBarManager / WindowManager /
- * TrayManager）往主界面挂内容；也可以用 AppWindow::addManager() 注册自己
- * 的 UiManager 子类（托盘、无边框等），无需修改 UiFrameworkPlugin。
+ * TrayManager）往主界面挂内容；也可以经 ManagerFactoryRegistry 注册自己
+ * 的 UiManager 工厂（无边框等），无需修改 UiFrameworkPlugin。
  *
  * 用法（插件自己的 init() 里）：
  *   QES::ui::AppWindow::instance()->addListener(myListener);

@@ -210,8 +210,24 @@ TrayManager* AppWindow::tray() const
     return static_cast<TrayManager*>(manager(QStringLiteral("tray")));
 }
 
+void AppWindow::setMainWindowAccess(bool allowed)
+{
+    m_mainWindowAccess = allowed;
+}
+
+bool AppWindow::mainWindowAccess() const
+{
+    return m_mainWindowAccess;
+}
+
 void AppWindow::showMode(const QString& mode )
 {
+    // 首屏门禁：接入登录能力的插件会在 PluginsLoaded 之前置 false，
+    // 此时 plugindLoaded / 托盘 showWindow / Frameless showMode 三条通道
+    // 统一被挡住，登录成功后再置 true 并请求一次 showMode 即可放行。
+    if (!m_mainWindowAccess)
+        return;
+
     // 标题栏被扩展接管（如 Frameless）时才全屏展示；
     // 否则必须保留系统标题栏，否则窗口既没有最小化/最大化/关闭按钮，
     // 也没有拖动区域，看起来就像"窗口原来的内容没了"。

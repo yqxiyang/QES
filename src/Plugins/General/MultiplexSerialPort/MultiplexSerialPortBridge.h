@@ -21,6 +21,7 @@ public:
 
 
     explicit MultiplexSerialPortBridge(QObject *parent = nullptr);
+    ~MultiplexSerialPortBridge() override;
 
 signals:
 
