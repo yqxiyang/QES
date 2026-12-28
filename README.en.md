@@ -5,8 +5,8 @@
 QES is a Qt5 desktop application framework built around a **cross-thread event bus**.
 GUI threads, worker threads and plugins communicate only through an *event name + argument signature*
 contract, while a set of `General` base plugins assembles a complete application shell:
-main window and region managers, action pool, frameless windows, QSS themes, a settings center,
-a log dock, plus network / serial-port plugins.
+main window and region managers, action pool, frameless windows and tool-catalog title bar, QSS themes,
+a settings center, login/permission management, personal center, a log dock, plus network / serial-port plugins.
 
 > The full Chinese documentation lives in [README.md](README.md). This page is a short overview.
 
@@ -20,20 +20,25 @@ a log dock, plus network / serial-port plugins.
 | Two backends | `CppEventBus` (worker thread, own driver) and `QtEventBus` (GUI event loop) |
 | Plugin host | `QES::Plugin` + `QPluginLoader` + JSON metadata; dependency-ordered loading from `plugins/` |
 | Plugin arguments | `QESRuntime.json`; `Q_PROPERTY` / `QMetaProperty` auto read-write, `QES::ParamFormat<T>` for composites, runtime write-back |
-| UI shell | `UiFramework` region managers + `ActionPool`; `Frameless` window family; `ThemePlugin` QSS themes; `SettingsPlugin` page registry |
+| UI shell | `UiFramework` region managers (`ManagerFactoryRegistry`) + `ActionPool`; `Frameless` window family + `TitleBar` tool catalog (`addToolWidget` / `addToolRoot`); `ThemePlugin` QSS themes; `SettingsPlugin` page registry |
+| Permission system | `PermissionCore`: `PermissionRegistry`, `QES_PERMISSION_BIND` + `WidgetPermissionGuard` auto visibility, login gate / bypass token, `PermissionBridge` background worker |
+| Plugin registries | `ManagerFactoryRegistry`, `SerialDataHandlerRegistry`, `LogCategoryRegistry`, `PersonalFieldRegistry` |
+| Storage | `Storage` SQL/ORM library (SQLite / MySQL / PostgreSQL, `Repository` / `Query` / builders) |
 | Theme resources | Skin bundles compiled into qrc, released to `RuntimeConfig::runtimeRoot()/style` on startup, hot-reloadable QSS |
 | Class registry | `REG(T)` + `ClassLoader` + `Reflection` |
 
-## Plugins (8)
+## Plugins (10)
 
 | Plugin | Category | Responsibility | Depends |
 |---|---|---|---|
-| `UiFramework` | General | Main window, menu/toolbar/central/dock/status/window/tray managers, `ActionPool` | — |
-| `Frameless` | General | Frameless Widget / Dialog / MessageBox, drag & 8-way resize, title bar, native border fix | UiFramework |
+| `UiFramework` | General | Main window, region managers via `ManagerFactoryRegistry`, `ActionPool` | — |
+| `Frameless` | General | Frameless Widget / Dialog / MessageBox, drag & 8-way resize, title bar with tool catalog | UiFramework |
 | `ThemePlugin` | General | QSS skin switching, hot detection, runtime resource deployment (`black`, `light`) | UiFramework, Frameless |
 | `SettingsPlugin` | General | Settings button + `QTabWidget` dialog, settings page registration | UiFramework, Frameless |
-| `LogPlugin` | General | Log output and dock panel | UiFramework |
-| `MultiplexSerialPort` | General | Multi-channel serial ports | — |
+| `PermissionPlugin` | General | Login gate, user / role / permission-point management, admin entry visibility by sub-permission | UiFramework, Frameless |
+| `PersonalCenterPlugin` | General | Personal center entry (login-gated), extensible field registry | UiFramework, Frameless |
+| `LogPlugin` | General | Log output, dock panel and `LogCategoryRegistry` | UiFramework |
+| `MultiplexSerialPort` | General | Multi-channel serial ports and `SerialDataHandlerRegistry` | — |
 | `HighPerformanceNetworkPlugin` | General | UDP / TCP / HTTP transport, PB/ON event API, network settings page | SettingsPlugin, UiFramework |
 | `DemoTest` | Business | Business plugin example | UiFramework, HighPerformanceNetworkPlugin |
 
