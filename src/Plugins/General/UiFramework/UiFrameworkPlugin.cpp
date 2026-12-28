@@ -4,6 +4,7 @@
 #include "StatusBarManager.h"
 #include "WindowManager.h"
 #include "AppWindowListener.h"
+#include "ManagerFactoryRegistry.h"
 #include <QDebug>
 #include <DockManager.h>
 #include <MenuManager.h>
@@ -76,17 +77,40 @@ void UiFrameworkPlugin::plugindLoaded(){
 
 void AppListener::onWindowReady(QES::ui::AppWindow &shell)
 {
-    // 内置区域与外部扩展共用 addManager 注册机制；各区域自带动作池，
+    // 内置区域同样通过 ManagerFactoryRegistry 描述并装配，与外部扩展共用
+    // 同一条创建路径（不再直接 new + addManager）；order 保持原有创建顺序，
+    // 内置 owner 为空 = 框架资源，不随插件卸载回收。各区域自带动作池，
     // 注册顺序无强依赖，中央区完成唯一一次 setCentralWidget。
-    shell.addManager(new WindowManager(&shell));
-    shell.addManager(new CentralManager(&shell));
-    shell.addManager(new DockManager(&shell));
-    shell.addManager(new StatusBarManager(&shell));
-    shell.addManager(new MenuManager(&shell));
-    shell.addManager(new ToolBarManager(&shell));
+    QES::ui::ManagerFactoryRegistry* factories =
+            QES::ui::ManagerFactoryRegistry::instance();
+    struct BuiltinManagerDesc
+    {
+        const char* id;
+        int order;
+        UiManager* (*create)(AppWindow&);
+    };
+    const BuiltinManagerDesc builtins[] = {
+        { "window",    10, [](AppWindow& s) -> UiManager* { return new WindowManager(&s); } },
+        { "central",   20, [](AppWindow& s) -> UiManager* { return new CentralManager(&s); } },
+        { "dock",      30, [](AppWindow& s) -> UiManager* { return new DockManager(&s); } },
+        { "statusbar", 40, [](AppWindow& s) -> UiManager* { return new StatusBarManager(&s); } },
+        { "menu",      50, [](AppWindow& s) -> UiManager* { return new MenuManager(&s); } },
+        { "toolbar",   60, [](AppWindow& s) -> UiManager* { return new ToolBarManager(&s); } },
+        { "tray",      70, [](AppWindow& s) -> UiManager* { return new TrayManager(&s); } },
+    };
+    for (const BuiltinManagerDesc& b : builtins) {
+        ManagerFactoryDesc desc;
+        desc.id      = QString::fromLatin1(b.id);
+        desc.order   = b.order;
+        desc.factory = b.create;
+        if (!factories->registerFactory(desc, QString())) {
+            qWarning() << "UiFramework: 内置管理器工厂注册失败:" << desc.id;
+        }
+    }
+    // 内置区域创建完成后再做标题/托盘的参数化装配
+    factories->createAll(shell);
 
-    TrayManager* tray = new TrayManager(&shell);
-    shell.addManager(tray);   // 内置托盘：默认菜单装配，图标默认不显示
+    TrayManager* tray = shell.tray();   // 内置托盘：默认菜单装配，图标默认不显示
 
 
 
@@ -129,6 +153,9 @@ void AppListener::onWindowReady(QES::ui::AppWindow &shell)
     if (param<bool>("trayEnabled", false)) {
         shell.tray()->activate(param<QString>("trayIcon",QString()), shell.windowManager()->title());
     }
+
+    // 兜底：在 onWindowReady 之前已注册的外部工厂也在此统一创建
+    factories->createAll(shell);
 }
 
 void AppListener::showMode(void *ctx)

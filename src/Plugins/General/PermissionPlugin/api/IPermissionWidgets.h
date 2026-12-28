@@ -8,6 +8,8 @@
 #include <QWidget>
 #include <QString>
 #include <QVariantMap>
+#include <QList>
+#include <QStringList>
 #include <functional>
 
 // ======================================================================
@@ -98,10 +100,13 @@ signals:
 };
 
 // ======================================================================
-// PermissionWidgetFactory — 界面注入/创建注册表
+// PermissionWidgetFactory — 界面注入/创建注册表（按 owner 归属回收）
 // ======================================================================
-// 默认创建器在工厂构造时注册；其它插件可 register*Widget() 覆盖默认界面，
-// 再取 create*Widget()。
+// 默认创建器在工厂构造时以内置 owner 注册；其它插件用带 owner 的
+// register*Widget(owner, creator) 注入自己的界面，卸载时调用
+// removeByOwner(owner) 精确撤回，自动回退到上一个/默认创建器。
+// 旧的无 owner register*Widget(creator) 保留兼容，归属为 "__override__"。
+// 「同一 key 最后一个注册生效」，因此新增插件无需修改既有界面代码。
 // ======================================================================
 class PERMISSION_EXPORT PermissionWidgetFactory
 {
@@ -110,27 +115,50 @@ public:
     using UserCreator   = std::function<IUserManagerWidget*()>;
     using RoleCreator   = std::function<IRoleManagerWidget*()>;
     using PointCreator  = std::function<IPermissionPointManagerWidget*()>;
+    using WidgetCreator = std::function<QObject*()>;
+
+    /// 界面 key：登录 / 用户管理 / 角色管理 / 权限点浏览
+    static QStringList widgetKeys();
 
     static PermissionWidgetFactory* instance();
 
+    /// 按 (key, owner) 注册；已存在同 (key, owner) 则替换 creator
+    bool registerWidget(const QString& key, const QString& owner, WidgetCreator creator);
+    /// 通用创建入口：取该 key 最后注册的 creator，返回 QObject*（由调用方 cast）
+    QObject* createWidget(const QString& key);
+    /// 撤回某个 owner 注册的全部界面，返回撤回条数
+    int  removeByOwner(const QString& owner);
+    bool hasWidget(const QString& key, const QString& owner) const;
+
+    // 推荐：带 owner 的强类型注册（供其它插件注入自定义界面）
+    bool registerLoginWidget(const QString& owner, LoginCreator creator);
+    bool registerUserManagerWidget(const QString& owner, UserCreator creator);
+    bool registerRoleManagerWidget(const QString& owner, RoleCreator creator);
+    bool registerPermissionPointWidget(const QString& owner, PointCreator creator);
+
+    // 兼容旧接口：归属固定为 "__override__"
     void registerLoginWidget(LoginCreator creator);
     void registerUserManagerWidget(UserCreator creator);
     void registerRoleManagerWidget(RoleCreator creator);
     void registerPermissionPointWidget(PointCreator creator);
 
-    ILoginWidget*                createLoginWidget();
-    IUserManagerWidget*          createUserManagerWidget();
-    IRoleManagerWidget*          createRoleManagerWidget();
+    ILoginWidget*                  createLoginWidget();
+    IUserManagerWidget*            createUserManagerWidget();
+    IRoleManagerWidget*            createRoleManagerWidget();
     IPermissionPointManagerWidget* createPermissionPointWidget();
 
 private:
+    struct Entry
+    {
+        QString       key;
+        QString       owner;
+        WidgetCreator creator;
+    };
+
     PermissionWidgetFactory();
     ~PermissionWidgetFactory() = default;
 
-    LoginCreator m_login;
-    UserCreator  m_user;
-    RoleCreator  m_role;
-    PointCreator m_point;
+    QList<Entry> m_entries;
 };
 
 #endif // QES_PERMISSION_IWIDGETS_H

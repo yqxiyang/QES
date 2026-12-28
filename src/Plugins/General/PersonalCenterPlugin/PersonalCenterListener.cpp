@@ -56,12 +56,18 @@ void PersonalCenterListener::onWindowReady(QES::ui::AppWindow& shell)
     m_button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     connect(m_button, &QToolButton::clicked, this, &PersonalCenterListener::openDialog);
 
-    // 挂载在工具目录首位：insertFirst = true，owner 由 UiExtension 注入
-    provider->titleBar()->addToolWidget(m_button, ownerName(), true);
-    // 声明权限点 personal.center 并绑定按钮显隐，父节点为插件名
-//    QES_PERMISSION_BIND(m_button, "personal.center", "个人中心",
-//                        PermissionType::Button, kOwnerName,
-//                        "查看和修改个人信息");
+    // 挂载在工具目录首位：通过描述结构声明归属/唯一 id 与置顶顺序
+    QES::frameless::ToolWidgetDesc tool;
+    tool.button      = m_button;
+    tool.owner       = ownerName();
+    tool.id          = QStringLiteral("personal.center");
+    tool.insertFirst = true;
+    provider->titleBar()->addToolWidget(tool);
+    // 声明权限点 personal.center 并绑定按钮显隐，父节点为插件名。
+    // 守卫在未登录或没有授权时都会隐藏按钮，因此未登录不显示个人中心。
+    QES_PERMISSION_BIND(m_button, "personal.center", "个人中心",
+                        PermissionType::Button, kOwnerName,
+                        "查看和修改个人信息");
 
     PermissionManager* mgr = PermissionManager::instance();
     connect(mgr, &PermissionManager::usersChanged,

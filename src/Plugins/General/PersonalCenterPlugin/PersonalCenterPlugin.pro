@@ -12,6 +12,8 @@ TEMPLATE = lib
 TARGET = PersonalCenterPlugin
 CONFIG += plugin c++11
 DEFINES += QT_DEPRECATED_WARNINGS
+# 导出个人中心扩展字段注册表（其它插件 DEPENDS = PersonalCenterPlugin 后可注册字段）
+DEFINES += PERSONALCENTER_LIBRARY
 
 # 界面插件依赖：UiFramework 提供 AppWindow，Frameless 提供标题栏 API
 DEPENDS = UiFramework Frameless
@@ -24,12 +26,14 @@ LIBS += -lPermissionCore
 SOURCES += \
     PersonalCenterPlugin.cpp \
     PersonalCenterListener.cpp \
-    PersonalCenterDialog.cpp
+    PersonalCenterDialog.cpp \
+    api/PersonalFieldRegistry.cpp
 
 HEADERS += \
     PersonalCenterPlugin.h \
     PersonalCenterListener.h \
-    PersonalCenterDialog.h
+    PersonalCenterDialog.h \
+    api/PersonalFieldRegistry.h
 
 DISTFILES += PersonalCenterPlugin.json
 

@@ -54,13 +54,14 @@ HEADERS += \
     DefaultRoleManagerWidget.h \
     DefaultPermissionPointWidget.h \
     DefaultAdminCenterWidget.h \
-    DefaultBypassSwitchWidget.h
+    DefaultBypassSwitchWidget.h \
+    api\\Permission_global.h \
+    api\\IPermissionWidgets.h
 
 # 对外公开头：平铺拷贝到 include/Plugins/General/PermissionPlugin/，
 # DEPENDS = PermissionPlugin 的插件通过 api/ 路径直接 include。
-INC_HEADERS = \
-    api\\Permission_global.h \
-    api\\IPermissionWidgets.h
+
+
 
 DISTFILES += PermissionPlugin.json
 

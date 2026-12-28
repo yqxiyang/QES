@@ -18,24 +18,28 @@ DEFINES += QT_DEPRECATED_WARNINGS
 # You can also select to disable deprecated APIs only up to a certain version of Qt.
 #DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
 
+INCLUDEPATH += $$PWD $$PWD/api
+
 SOURCES += \
     MultiplexSerialPort.cpp \
     MultiplexSerialPortBridge.cpp \
     MultiplexSerialPortPlugin.cpp \
     SerialManager.cpp \
-    SerialWorker.cpp
+    SerialWorker.cpp \
+    api/SerialDataHandlerRegistry.cpp
 
 HEADERS += \
     MultiplexSerialPortBridge.h \
     MultiplexSerialPortPlugin.h \
     SerialConfig.h \
     SerialManager.h \
-    SerialWorker.h
-
-INC_HEADERS =\
+    SerialWorker.h \
     MultiplexSerialPort_global.h \
     MultiplexSerialPort.h \
-    SerialConfig.h
+    SerialConfig.h \
+    api/SerialDataHandlerRegistry.h
+
+
 
 # Default rules for deployment.
 unix {

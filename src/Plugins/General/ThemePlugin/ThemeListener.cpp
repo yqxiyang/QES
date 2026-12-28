@@ -138,7 +138,12 @@ void ThemeListener::onWindowReady(QES::ui::AppWindow& shell)
     });
 
     // 放在右侧区：紧邻最小化按钮左侧
-    provider->titleBar()->addToolWidget(m_button, ownerName());
+    QES::frameless::ToolWidgetDesc tool;
+    tool.button = m_button;
+    tool.owner  = ownerName();
+    tool.id     = QStringLiteral("theme.switch");
+    tool.order  = 100;
+    provider->titleBar()->addToolWidget(tool);
     // 声明权限点 theme.switch 并绑定按钮显隐：父节点为插件名
     QES_PERMISSION_BIND(m_button, "theme.switch", "切换皮肤",
                         PermissionType::Button, "ThemePlugin",

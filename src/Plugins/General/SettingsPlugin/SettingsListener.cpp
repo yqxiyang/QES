@@ -109,7 +109,12 @@ void SettingsListener::onWindowReady(QES::ui::AppWindow& shell)
     shell.tray()->addAction(dec.id);
 
     // 放在右侧区：与换肤按钮相邻（右侧区从右向左生长，后加入的在左）
-    provider->titleBar()->addToolWidget(m_button, ownerName());
+    QES::frameless::ToolWidgetDesc tool;
+    tool.button = m_button;
+    tool.owner  = ownerName();
+    tool.id     = QStringLiteral("settings.open");
+    tool.order  = 100;
+    provider->titleBar()->addToolWidget(tool);
     // 声明权限点 settings.open 并绑定按钮显隐：父节点为插件名
     QES_PERMISSION_BIND(m_button, "settings.open", "设置",
                         PermissionType::Button, "SettingsPlugin",

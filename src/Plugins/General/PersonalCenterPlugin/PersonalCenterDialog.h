@@ -4,11 +4,14 @@
 #include <FramelessDialog.h>
 
 #include <QVariantMap>
+#include <QList>
+#include <functional>
 #include "PermissionTypes.h"
 
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QWidget;
 
 /**
  * @brief 个人中心对话框（查看并修改当前登录用户信息）
@@ -38,7 +41,15 @@ private slots:
     void onCloseClicked();
 
 private:
+    /// 其它插件通过 PersonalFieldRegistry 注入的扩展字段槽位
+    struct FieldSlot
+    {
+        QWidget* widget = nullptr;
+        std::function<void(QWidget*, const UserInfo&)> updater;
+    };
+
     UserInfo    m_user;
+    QList<FieldSlot> m_fieldSlots;
     QLineEdit*  m_userNameEdit = nullptr;
     QLineEdit*  m_displayNameEdit = nullptr;
     QLineEdit*  m_descriptionEdit = nullptr;

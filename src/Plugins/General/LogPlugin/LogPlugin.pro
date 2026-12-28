@@ -13,6 +13,9 @@ CONFIG += c++11
 # deprecated API in order to know how to port your code away from it.
 DEFINES += QT_DEPRECATED_WARNINGS
 
+# 导出日志分类注册表（其它插件 DEPENDS = LogPlugin 后可注册自己的日志页）
+DEFINES += LOGPLUGIN_LIBRARY
+
 # You can also make your code fail to compile if it uses deprecated APIs.
 # In order to do so, uncomment the following line.
 # You can also select to disable deprecated APIs only up to a certain version of Qt.
@@ -24,11 +27,13 @@ DEPENDS += UiFramework
 
 SOURCES += \
     LogListener.cpp \
-    LogPlugin.cpp
+    LogPlugin.cpp \
+    api/LogCategoryRegistry.cpp
 
 HEADERS += \
     LogListener.h \
-    LogPlugin.h
+    LogPlugin.h \
+    api/LogCategoryRegistry.h
 
 DISTFILES += LogPlugin.json
 

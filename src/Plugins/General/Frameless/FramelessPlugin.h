@@ -11,6 +11,7 @@ class FramelessUiListener : public QES::ui::AppWindowListener ,public QES::Modul
 {
     PB(showMode ,void *)
 public:
+    ~FramelessUiListener() override;
     void onWindowReady(QES::ui::AppWindow& shell) override;
     void onWindowClosing(QES::ui::AppWindow& shell) override;
 };

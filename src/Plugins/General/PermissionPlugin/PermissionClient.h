@@ -61,10 +61,11 @@ private:
     void createWidgets();
     /// 按当前登录身份与运行状态刷新「权限开关」页（token/状态/可用性）
     void refreshBypassPage();
-    /// 把当前登录用户同步到 Frameless 工具目录根节点（未登录时显示名留空）
+    /// 登录成功后把用户名写入 Frameless 默认工具目录根节点标题；未登录传空以恢复默认标题
     void syncToolTreeRoot();
     void installAdminToolButton();
     void removeAdminToolButton();
+    void updateAdminToolButton();
     void onLoginSucceeded();
     void onLoggedOut();
     void onLoginCanceled();

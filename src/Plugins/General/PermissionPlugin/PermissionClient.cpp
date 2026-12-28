@@ -173,7 +173,7 @@ void PermissionClient::createWidgets()
         m_points->setPermissionPoints(mgr->permissionPoints());
     }
 
-    // 用户信息变更（如个人中心修改显示名）后同步工具目录根节点名称
+    // 用户信息变更（如个人中心修改显示名）后同步工具目录根节点标题
     QObject::connect(mgr, &PermissionManager::usersChanged,
                      this, [this](const QList<UserInfo>&) { syncToolTreeRoot(); });
 
@@ -253,7 +253,11 @@ void PermissionClient::syncToolTreeRoot()
         const UserInfo user = mgr->currentUser();
         name = user.displayName.isEmpty() ? user.userName : user.displayName;
     }
-    provider->titleBar()->setToolTreeRootName(name);
+    // id 留空表示更新默认根节点；未登录 / 免登录时 title 传空，
+    // Frameless 会回退到内置默认标题「游客」
+    QES::frameless::ToolRootDesc root;
+    root.title = name;
+    provider->titleBar()->addToolRoot(root);
 }
 
 void PermissionClient::installAdminToolButton()
@@ -278,26 +282,84 @@ void PermissionClient::installAdminToolButton()
     m_adminBtn->setFixedHeight(28);
     m_adminBtn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     QObject::connect(m_adminBtn, &QToolButton::clicked,
-                     this, [this]() { showAdminCenter(0); });
+                     this, [this]() {
+        if (m_adminBtn->property("qesPermissionAllowed").toBool())
+            showAdminCenter();
+    });
 
-    provider->titleBar()->addToolWidget(m_adminBtn, QString::fromLatin1(kOwnerName));
-    // 声明权限点并绑定显隐：登录后无 permission.admin 权限则按钮自动隐藏
-    QES_PERMISSION_BIND(m_adminBtn, "permission.admin", "权限管理",
-                        PermissionType::Button, kOwnerName,
-                        "打开权限管理界面");
+    QES::frameless::ToolWidgetDesc tool;
+    tool.button = m_adminBtn;
+    tool.owner  = QString::fromLatin1(kOwnerName);
+    tool.id     = QStringLiteral("permission.admin");
+    tool.order  = 100;
+    provider->titleBar()->addToolWidget(tool);
+    // 入口本身是逻辑父权限点；四个子页面权限挂在它下面。
+    // 不在入口上安装单点 QES_PERMISSION_BIND，而由 updateAdminToolButton
+    // 按「任一子权限可用」计算显隐，避免只授予用户管理时入口仍被隐藏。
+    PermissionPoint adminPoint;
+    adminPoint.permissionKey = QStringLiteral("permission.admin");
+    adminPoint.permissionPointName = QStringLiteral("权限管理");
+    adminPoint.permissionType = PermissionType::Button;
+    adminPoint.parentKey = QString::fromLatin1(kOwnerName);
+    adminPoint.description = QStringLiteral("打开权限管理界面");
+    Permission::PermissionRegistry::instance().registerPoint(adminPoint);
+    PermissionManager::instance()->notifyPermissionPointsChanged();
 
-//    QES_PERMISSION_BIND(m_users->widget(), "permission.user", "用户管理",
-//                        PermissionType::Operation, kOwnerName,
-//                        "打开用户界面");
+    struct AdminPage {
+        const char* key;
+        const char* name;
+        const char* description;
+    };
+    const AdminPage pages[] = {
+        { "permission.user.manage", "用户管理", "管理用户账号" },
+        { "permission.role.manage", "角色管理", "管理角色及授权" },
+        { "permission.point.manage", "权限点管理", "浏览已注册权限点" },
+        { "permission.bypass.manage", "权限开关", "切换权限加载状态" },
+    };
+    for (const AdminPage& page : pages) {
+        PermissionPoint point;
+        point.permissionKey = QString::fromLatin1(page.key);
+        point.permissionPointName = QString::fromUtf8(page.name);
+        point.permissionType = PermissionType::Button;
+        point.parentKey = QStringLiteral("permission.admin");
+        point.description = QString::fromUtf8(page.description);
+        Permission::PermissionRegistry::instance().registerPoint(point);
+    }
+    PermissionManager::instance()->notifyPermissionPointsChanged();
 
-//    QES_PERMISSION_BIND(m_roles->widget(), "permission.roles", "用户管理",
-//                        PermissionType::Operation, kOwnerName,
-//                        "打开角色界面");
+    PermissionManager* mgr = PermissionManager::instance();
+    QObject::connect(mgr, &PermissionManager::activeChanged,
+                     this, [this](bool) { updateAdminToolButton(); });
+    QObject::connect(mgr, &PermissionManager::bypassChanged,
+                     this, [this](bool) { updateAdminToolButton(); });
+    QObject::connect(mgr, &PermissionManager::dataChanged,
+                     this, [this](const QString&) { updateAdminToolButton(); });
+    QObject::connect(mgr, &PermissionManager::ready,
+                     this, [this](const QString&) { updateAdminToolButton(); });
+    updateAdminToolButton();
+}
 
-
-//    QES_PERMISSION_BIND(m_bypass , "permission.permissionSwitch","权限开关",
-//                        PermissionType::Operation,kOwnerName,
-//                        "权限控制开关界面");
+void PermissionClient::updateAdminToolButton()
+{
+    if (!m_adminBtn)
+        return;
+    static const char* const keys[] = {
+        "permission.user.manage", "permission.role.manage",
+        "permission.point.manage", "permission.bypass.manage",
+    };
+    PermissionManager* mgr = PermissionManager::instance();
+    bool allowed = mgr->isBypassed();
+    if (!allowed && mgr->isActive()) {
+        for (const char* key : keys) {
+            if (mgr->hasPermission(QString::fromLatin1(key))) {
+                allowed = true;
+                break;
+            }
+        }
+    }
+    // TitleBar 工具目录读取此属性控制整行显隐。
+    m_adminBtn->setProperty("qesPermissionAllowed", allowed);
+    m_adminBtn->setVisible(allowed);
 }
 
 void PermissionClient::removeAdminToolButton()
@@ -323,11 +385,11 @@ bool PermissionClient::eventFilter(QObject* watched, QEvent* event)
     return QObject::eventFilter(watched, event);
 }
 
-// 登录成功后：更新工具目录根节点用户名、挂上权限管理入口，
+// 登录成功后：把用户名写入工具目录根节点、挂上权限管理入口，
 // 放开主界面准入并请求显示；最后延迟隐藏登录窗（避免 quitOnLastWindowClosed 误退出）。
 void PermissionClient::onLoginSucceeded()
 {
-    // 0. 把当前用户名写到工具目录根节点，并挂上「权限管理」入口
+    // 0. 根节点标题切为当前用户名，并挂上「权限管理」入口
     syncToolTreeRoot();
     installAdminToolButton();
     // 1. 放开主界面准入（设置显示方式）
@@ -340,8 +402,6 @@ void PermissionClient::onLoginSucceeded()
     //    Qt 的 quitOnLastWindowClosed 会把应用直接退出。延后到下一轮
     //    事件循环，并兜底确认主界面确实可见后再 hide。
     QTimer::singleShot(0, this, [this]() {
-        if (!QesApp->isVisible())
-            QesApp->showMode(QStringLiteral("auto"));
         if (m_login) {
             m_login->clear();
             m_login->hide();
@@ -381,6 +441,10 @@ void PermissionClient::showAdminCenter(int page)
     if (!m_admin) {
         return;
     }
+    // 入口只在至少一个子页面有权限时可见；这里再做一次 fail-closed 校验，
+    // 避免代码直接调用时绕过入口显隐。
+    if (!m_adminBtn || !m_adminBtn->property("qesPermissionAllowed").toBool())
+        return;
     refreshBypassPage();
     m_admin->setCurrentPage(page);
     m_admin->show();

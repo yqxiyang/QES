@@ -9,18 +9,13 @@ class IUserManagerWidget;
 class IRoleManagerWidget;
 class IPermissionPointManagerWidget;
 class DefaultBypassSwitchWidget;
-class QListWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QStackedWidget;
 
-// ======================================================================
-// DefaultAdminCenterWidget — 权限管理组装主界面（插件内部实现）
-// ======================================================================
-// 一个无边框工具窗，左侧导航切换「用户管理 / 角色管理 / 权限点管理 / 权限开关」，
-// 右侧 QStackedWidget 承载三个由 PermissionWidgetFactory 创建的子界面与
-// 权限加载开关页（仅管理员可操作）。这样其它插件注入的自定义用户/角色/
-// 权限点界面也会自动被组装进来。数据接线由 PermissionClient 统一完成，
-// 本类只负责布局与页面切换。
-// ======================================================================
+// 权限管理入口按钮对应的无边框弹窗。
+// 左侧导航以「权限管理」为父节点，用户管理/角色管理等是子页面；
+// 子页面按各自权限点过滤，右侧 QStackedWidget 只显示有权限的页面。
 class DefaultAdminCenterWidget : public QObject
 {
     Q_OBJECT
@@ -37,10 +32,18 @@ public:
     IPermissionPointManagerWidget* pointWidget() const { return m_points; }
     DefaultBypassSwitchWidget*     bypassWidget() const { return m_bypass; }
 
+private slots:
+    void refreshAccess();
+
 private:
-    QES::frameless::FramelessDialog* m_shell  = nullptr;  ///< 无边框工具窗外壳
-    QListWidget*                     m_nav    = nullptr;  ///< 左侧导航
-    QStackedWidget*                  m_stack  = nullptr;  ///< 右侧页面容器
+    bool canAccessPage(int index) const;
+    int  firstAccessiblePage() const;
+
+    QES::frameless::FramelessDialog* m_shell  = nullptr;
+    QTreeWidget*                     m_nav    = nullptr;
+    QTreeWidgetItem*                 m_root   = nullptr;
+    QTreeWidgetItem*                 m_items[4] = {};
+    QStackedWidget*                  m_stack  = nullptr;
     IUserManagerWidget*              m_users  = nullptr;
     IRoleManagerWidget*              m_roles  = nullptr;
     IPermissionPointManagerWidget*   m_points = nullptr;

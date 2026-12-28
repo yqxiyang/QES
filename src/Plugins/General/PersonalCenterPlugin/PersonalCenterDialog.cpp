@@ -1,5 +1,7 @@
 #include "PersonalCenterDialog.h"
 
+#include "PersonalFieldRegistry.h"
+
 #include <PermissionManager.h>
 
 #include "FramelessWindowOptions.h"
@@ -85,6 +87,31 @@ PersonalCenterDialog::PersonalCenterDialog(QWidget* parent)
     infoForm->addRow(QStringLiteral("更新时间"), m_updatedLabel);
     root->addWidget(infoBox);
 
+    // 其它插件注册的扩展资料字段（无人注册时不创建分组，界面保持原样）
+    const QList<QES::personal::PersonalFieldDesc> extraFields =
+            QES::personal::PersonalFieldRegistry::instance()->fields();
+    if (!extraFields.isEmpty()) {
+        QGroupBox* extraBox = new QGroupBox(QStringLiteral("扩展信息"), content);
+        QFormLayout* extraForm = new QFormLayout(extraBox);
+        extraForm->setContentsMargins(12, 12, 12, 12);
+        extraForm->setLabelAlignment(Qt::AlignRight);
+        for (int i = 0; i < extraFields.size(); ++i) {
+            const QES::personal::PersonalFieldDesc& desc = extraFields.at(i);
+            QWidget* field = desc.factory ? desc.factory(extraBox) : nullptr;
+            if (!field) {
+                continue;
+            }
+            extraForm->addRow(desc.label.isEmpty() ? desc.id : desc.label, field);
+            if (desc.updater) {
+                FieldSlot slot;
+                slot.widget  = field;
+                slot.updater = desc.updater;
+                m_fieldSlots.append(slot);
+            }
+        }
+        root->addWidget(extraBox);
+    }
+
     QGroupBox* pwdBox = new QGroupBox(QStringLiteral("修改密码（留空表示不修改）"), content);
     m_newPasswordEdit = new QLineEdit(pwdBox);
     m_newPasswordEdit->setEchoMode(QLineEdit::Password);
@@ -137,6 +164,14 @@ void PersonalCenterDialog::setUser(const UserInfo& user)
     m_updatedLabel->setText(formatTime(user.updatedAt));
     m_newPasswordEdit->clear();
     m_confirmPasswordEdit->clear();
+
+    // 通知插件注册的扩展字段刷新为最新用户快照
+    for (int i = 0; i < m_fieldSlots.size(); ++i) {
+        const FieldSlot& slot = m_fieldSlots.at(i);
+        if (slot.widget && slot.updater) {
+            slot.updater(slot.widget, user);
+        }
+    }
 }
 
 void PersonalCenterDialog::setMessage(const QString& message, bool error)

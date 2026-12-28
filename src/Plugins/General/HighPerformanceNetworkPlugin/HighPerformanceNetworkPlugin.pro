@@ -16,10 +16,8 @@ INCLUDEPATH += $$G_SOURCCE_ROOT/src/Libs/HighPerformanceNetwork/api
 LIBS += -lHighPerformanceNetwork -lTinyLog
 
 
-DEPENDS += SettingPlugin UiFramework
-
 # 设置页：SettingsPlugin 提供 SettingsRegistry（动态注册/移除设置页），
-# UiFramework 提供 ViewFactory 基类
+# UiFramework 提供 ViewFactory 基类；与 JSON 的 depends 严格一致
 DEPENDS = SettingsPlugin UiFramework
 
 SOURCES += \

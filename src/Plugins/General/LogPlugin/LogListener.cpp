@@ -1,8 +1,10 @@
 #include "LogListener.h"
+#include "LogCategoryRegistry.h"
 #include <AppWindow.h>
 #include <DockManager.h>
 #include <ViewFactory.h>
 #include <TinyLog/TinyLog.h>
+#include <QTabWidget>
 class  LogView : public QES::ui::ViewFactory
 {
 
@@ -41,8 +43,28 @@ void LogListener::onWindowReady(QES::ui::AppWindow &shell)
 
 QWidget *LogView::create(QWidget *parent)
 {
-    return TL::createLogWidget(parent,TL::DefaultCategory);
+    QWidget* defaultLog = TL::createLogWidget(parent, TL::DefaultCategory);
 
+    // 其它插件注册的日志分类页：有注册才做页签，否则保持原单页视图
+    const QList<QES::log::LogCategoryDesc> extra =
+            QES::log::LogCategoryRegistry::instance()->categories();
+    if (extra.isEmpty()) {
+        return defaultLog;
+    }
+
+    QTabWidget* tabs = new QTabWidget(parent);
+    tabs->setObjectName(QStringLiteral("QESLogCategoryTabs"));
+    defaultLog->setParent(tabs);
+    tabs->addTab(defaultLog, QStringLiteral("日志"));
+    for (int i = 0; i < extra.size(); ++i) {
+        const QES::log::LogCategoryDesc& desc = extra.at(i);
+        QWidget* page = desc.factory ? desc.factory(tabs) : nullptr;
+        if (!page) {
+            continue;
+        }
+        tabs->addTab(page, desc.title.isEmpty() ? desc.id : desc.title);
+    }
+    return tabs;
 }
 
 QString LogView::className() const

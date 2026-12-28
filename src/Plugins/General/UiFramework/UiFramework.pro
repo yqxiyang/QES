@@ -28,7 +28,8 @@ SOURCES += \
     UiFrameworkPlugin.cpp \
     UiManager.cpp \
     ViewFactory.cpp \
-    WindowManager.cpp
+    WindowManager.cpp \
+    api/ManagerFactoryRegistry.cpp
 
 HEADERS += \
     api/ActionPool.h \
@@ -36,6 +37,7 @@ HEADERS += \
     api/AppWindowListener.h \
     api/CentralManager.h \
     api/DockManager.h \
+    api/ManagerFactoryRegistry.h \
     api/MenuManager.h \
     api/StatusBarManager.h \
     api/ToolBarManager.h \

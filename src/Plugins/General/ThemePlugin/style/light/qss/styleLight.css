@@ -400,8 +400,7 @@ border-bottom:1px solid #c7d6e3;
 
 QWidget#QESFramelessLeftArea,
 QWidget#QESFramelessCenterArea,
-QWidget#QESFramelessRightArea,
-QWidget#QESFramelessToolArea
+QWidget#QESFramelessRightArea
 {
 background:transparent;
 }

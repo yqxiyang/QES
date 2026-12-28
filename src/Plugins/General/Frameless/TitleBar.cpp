@@ -1,6 +1,7 @@
 #include "TitleBar.h"
 #include "TitleBarProvider.h"
 
+#include <QDebug>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QFrame>
@@ -9,10 +10,6 @@
 #include <QLabel>
 #include <QLayout>
 #include <QMenuBar>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
-#include <QPixmap>
 #include <QPushButton>
 #include <QScreen>
 #include <QStyle>
@@ -28,34 +25,11 @@ namespace frameless {
 namespace {
 QES::frameless::TitleBarProvider* g_titleBarProvider = nullptr;
 
-/// 默认用户图标：Lucide user 线性描边；QSS 可用 qproperty-icon 覆盖
-QIcon makeDefaultUserIcon()
-{
-    QPixmap pix(32, 32);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing);
-    QPen pen(QColor(QStringLiteral("#B3E5FC")));
-    pen.setWidthF(2.6);
-    pen.setCapStyle(Qt::RoundCap);
-    pen.setJoinStyle(Qt::RoundJoin);
-    p.setPen(pen);
-    p.setBrush(Qt::NoBrush);
-
-    // <circle cx="12" cy="8" r="4"/>，按 32/24 放大
-    p.drawEllipse(QRectF(10.67, 5.33, 10.66, 10.66));
-
-    // <path d="M4 20a8 8 0 0 1 16 0"/>
-    QRectF arcRect(5.33, 16.0, 21.34, 21.34);
-    QPainterPath path;
-    path.arcMoveTo(arcRect, 180);
-    path.arcTo(arcRect, 180, 180);
-    p.drawPath(path);
-    return QIcon(pix);
-}
-
 /// 弹层内实际条目数量不多，行高下限 28 与标题栏按钮一致
 const int kToolRowHeight = 28;
+
+/// 默认工具目录根节点（未登录 / 免登录场景）的展示标题
+const QString kDefaultToolRootTitle = QStringLiteral("游客");
 
 } // namespace
 
@@ -87,9 +61,8 @@ public:
         layout->addWidget(m_tree);
     }
 
-    /// 挂载一个工具按钮作为顶层条目；insertFirst 时插到目录首位
-    void addButton(QToolButton* button, const QString& owner,
-                   bool insertFirst = false)
+    /// 挂载一个工具按钮作为顶层条目；insertIndex < 0 表示追加到末尾
+    void addButton(QWidget* button, const QString& owner, int insertIndex = -1)
     {
         if (!button) {
             return;
@@ -97,16 +70,16 @@ public:
         QTreeWidgetItem* item = new QTreeWidgetItem();
         item->setFlags(Qt::ItemIsEnabled);
         item->setToolTip(0, button->toolTip().isEmpty() ? owner : button->toolTip());
-        if (insertFirst)
-            m_tree->insertTopLevelItem(0, item);
-        else
+        if (insertIndex < 0 || insertIndex >= m_tree->topLevelItemCount())
             m_tree->addTopLevelItem(item);
+        else
+            m_tree->insertTopLevelItem(insertIndex, item);
         m_tree->setItemWidget(item, 0, button);
         button->show();
         fitToContents();
     }
 
-    void removeButton(QToolButton* button)
+    void removeButton(QWidget* button)
     {
         if (!button) {
             return;
@@ -122,9 +95,7 @@ public:
         }
     }
 
-    /// 同步各工具行显隐：权限守卫在控件上写 qesPermissionAllowed，
-    /// 优先以它为准（QTreeWidget 隐藏行时也会把控件标成 hidden，不能反推权限）；
-    /// 未绑定的控件退回 isHidden 判断。
+    /// 优先以权限守卫写入的 qesPermissionAllowed 判断整行显隐
     void syncVisibleRows()
     {
         for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
@@ -138,7 +109,6 @@ public:
             const bool visible = allowedProp.isValid() ? allowedProp.toBool()
                                                        : !widget->isHidden();
             m_tree->setRowHidden(i, QModelIndex(), !visible);
-            // 行曾被隐藏时控件也会被隐藏，恢复行后补一次显示
             if (visible && widget->isHidden())
                 widget->show();
         }
@@ -213,9 +183,6 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     , m_leftArea(new QWidget(this))
     , m_centerArea(new QWidget(this))
     , m_rightArea(new QWidget(this))
-    , m_toolArea(new QWidget(this))
-    , m_toolTreeButton(new QToolButton(this))
-    , m_toolTreePopup(new ToolTreePopup(this))
     , m_title(new QLabel(this))
     , m_minButton(new QPushButton(this))
     , m_maxButton(new QPushButton(this))
@@ -225,7 +192,6 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
 {
     setObjectName(QStringLiteral("QESFramelessTitleBar"));
     setFixedHeight(m_height);
-    m_toolTreeButton->hide();
     // ---- 三段区域 ----
     QHBoxLayout* leftLayout = new QHBoxLayout(m_leftArea);
     leftLayout->setContentsMargins(0, 0, 0, 0);
@@ -239,27 +205,34 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(8);
 
-    QHBoxLayout* toolLayout = new QHBoxLayout(m_toolArea);
-    toolLayout->setContentsMargins(0, 0, 0, 0);
-    toolLayout->setSpacing(4);
-
     m_leftArea->setObjectName(QStringLiteral("QESFramelessLeftArea"));
     m_centerArea->setObjectName(QStringLiteral("QESFramelessCenterArea"));
     m_rightArea->setObjectName(QStringLiteral("QESFramelessRightArea"));
-    m_toolArea->setObjectName(QStringLiteral("QESFramelessToolArea"));
 
-    // ---- 工具目录根节点：默认用户图标（可由 QSS 的 qproperty-icon 替换） ----
-    m_toolTreeButton->setObjectName(QStringLiteral("QESFramelessToolTreeButton"));
-    m_toolTreeButton->setIcon(makeDefaultUserIcon());
-    m_toolTreeButton->setIconSize(QSize(16, 16));
-    m_toolTreeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_toolTreeButton->setAutoRaise(true);
-    m_toolTreeButton->setFocusPolicy(Qt::NoFocus);
-    m_toolTreeButton->setFixedHeight(m_height - 4);
-    m_toolTreeButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    connect(m_toolTreeButton, &QToolButton::clicked,
-            this, &TitleBar::showToolTreePopup);
-    syncToolTreeRoot();
+    // ---- 工具目录根节点：系统自带默认（用户）根节点，其他插件可经 addToolRoot 追加 ----
+    // 根节点按钮与右侧区控件同处 m_rightArea：右控件从布局左侧插入（从右向左生长），
+    // 根节点按钮按 order 占据布局尾部（紧邻系统按钮）。默认根节点自带标题与 QSS 头像图标，
+    // 所有 addToolWidget 挂载的工具项在 rootId 留空时默认进入本节点目录。
+    // 未传自定义图标时头像完全由主题 QSS 的 qproperty-icon 提供，不在代码中绘制。
+    ToolRootEntry defaultRoot;
+    defaultRoot.id       = QString();
+    defaultRoot.title    = kDefaultToolRootTitle;
+    defaultRoot.order    = 0;
+    defaultRoot.button   = new QToolButton(m_rightArea);
+    defaultRoot.popup    = new ToolTreePopup(this);
+    defaultRoot.button->setObjectName(QStringLiteral("QESFramelessToolTreeButton"));
+    defaultRoot.button->setIconSize(QSize(16, 16));
+    defaultRoot.button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    defaultRoot.button->setAutoRaise(true);
+    defaultRoot.button->setFocusPolicy(Qt::NoFocus);
+    defaultRoot.button->setFixedHeight(m_height - 4);
+    defaultRoot.button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    defaultRoot.button->hide();
+    connect(defaultRoot.button, &QToolButton::clicked,
+            this, [this]() { showToolTreePopup(QString()); });
+    m_toolRoots.append(defaultRoot);
+    rightLayout->addWidget(defaultRoot.button);
+    syncToolRoot(m_toolRoots.last());
 
     // ---- 标题 ----
     // 标题脱离布局流：以标题栏自身的中点绝对居中，左右分区再加多少控件都不会挤占它。
@@ -296,8 +269,6 @@ TitleBar::TitleBar(QWidget* window, QWidget* parent)
     layout->addWidget(m_leftArea, 0);
     layout->addWidget(m_centerArea, 1);
     layout->addWidget(m_rightArea, 0);
-    layout->addWidget(m_toolArea, 0);
-    layout->addWidget(m_toolTreeButton, 0);
     layout->addWidget(m_minButton);
     layout->addWidget(m_maxButton);
     layout->addWidget(m_closeButton);
@@ -325,7 +296,7 @@ TitleBar::~TitleBar()
 {
     // 先摘掉子控件 destroyed 监听：避免弹层析构删除宿主控件时回调已析构的 TitleBar
     for (int i = 0; i < m_toolTreeEntries.size(); ++i) {
-        if (QToolButton* button = m_toolTreeEntries.at(i).button) {
+        if (QWidget* button = m_toolTreeEntries.at(i).button) {
             QObject::disconnect(button, &QObject::destroyed, this, nullptr);
         }
     }
@@ -384,10 +355,10 @@ void TitleBar::updateTitleGeometry()
     if (m_leftArea && m_leftArea->isVisible() && m_leftArea->width() > 0) {
         leftBoundary = qMax(leftBoundary, m_leftArea->geometry().right() + 1);
     }
-    // 右侧组：右分区 / 工具区 / 三个系统按钮，取最靠左的边界
-    QWidget* rightParts[] = { m_rightArea, m_toolArea, m_toolTreeButton,
+    // 右侧组：右侧区（含根节点按钮与右控件）/ 三个系统按钮，取最靠左的边界
+    QWidget* rightParts[] = { m_rightArea,
                               m_minButton, m_maxButton, m_closeButton };
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 4; ++i) {
         QWidget* w = rightParts[i];
         if (w && w->isVisible() && w->width() > 0) {
             rightBoundary = qMin(rightBoundary, w->geometry().left());
@@ -445,63 +416,267 @@ void TitleBar::addRightWidget(QWidget* widget, const QString& owner)
     if (!rightLayout) {
         return;
     }
-    // 右侧区从右向左生长：先加入的贴近工具按钮，后加入的往左排
+    // 右侧区从右向左生长：先加入的贴近标题栏右侧，后加入的往左排
     rightLayout->insertWidget(0, widget);
     registerInteractive(widget, owner);
 }
 
-void TitleBar::addToolWidget(QToolButton* button, const QString& owner,
-                             bool insertFirst)
+int TitleBar::toolTreeInsertIndex(const ToolWidgetDesc& desc) const
 {
-    if (!button || !m_toolTreePopup) {
+    if (desc.insertFirst) {
+        return 0;
+    }
+    // 只统计同一根节点目录下的条目：返回该目录内的局部下标
+    // 同 order 追加到同权重末尾，保证挂载顺序稳定
+    int index = 0;
+    for (const ToolTreeEntry& entry : m_toolTreeEntries) {
+        if (entry.rootId != desc.rootId)
+            continue;
+        if (entry.order > desc.order)
+            return index;
+        ++index;
+    }
+    return index;
+}
+
+int TitleBar::toolRootInsertIndex(int order) const
+{
+    // 默认根节点固定在首位，显式根节点在其后按 order 稳定排序
+    for (int i = 1; i < m_toolRoots.size(); ++i) {
+        if (m_toolRoots.at(i).order > order)
+            return i;
+    }
+    return m_toolRoots.size();
+}
+
+TitleBar::ToolRootEntry* TitleBar::findToolRoot(const QString& rootId)
+{
+    for (int i = 0; i < m_toolRoots.size(); ++i) {
+        if (m_toolRoots.at(i).id == rootId)
+            return &m_toolRoots[i];
+    }
+    return nullptr;
+}
+
+void TitleBar::addToolWidget(const ToolWidgetDesc& desc)
+{
+    if (!desc.button) {
         return;
     }
-    if(m_toolTreeButton->isHidden())
-    {
-        m_toolTreeButton->show();
+    ToolRootEntry* root = findToolRoot(desc.rootId);
+    if (!root || !root->popup || !root->button) {
+        qWarning() << "TitleBar: 工具目录根节点不存在:" << desc.rootId;
+        return;
     }
-    if (insertFirst)
-        m_toolTreeEntries.insert(0, { button, owner });
-    else
-        m_toolTreeEntries.append({ button, owner });
-    m_toolTreePopup->addButton(button, owner, insertFirst);
+    // 同根节点目录内同 id 重复挂载时先摘除旧条目（按 id 幂等替换，便于插件重入）
+    if (!desc.id.isEmpty()) {
+        for (int i = m_toolTreeEntries.size() - 1; i >= 0; --i) {
+            const ToolTreeEntry& entry = m_toolTreeEntries.at(i);
+            if (entry.id == desc.id && entry.rootId == desc.rootId) {
+                QWidget* old = entry.button;
+                m_toolTreeEntries.removeAt(i);
+                root->popup->removeButton(old);
+                if (old && old != desc.button) {
+                    old->deleteLater();
+                }
+                break;
+            }
+        }
+    }
+    if (root->button->isHidden()) {
+        root->button->show();
+    }
+    // 计算在所属根节点目录内的局部下标，再换算为全局列表的插入位置
+    const int localIndex = toolTreeInsertIndex(desc);
+    int globalPos = 0;
+    int seen = 0;
+    for (int i = 0; i < m_toolTreeEntries.size(); ++i) {
+        const bool sameRoot = (m_toolTreeEntries.at(i).rootId == desc.rootId);
+        if (sameRoot && seen == localIndex) {
+            globalPos = i;
+            break;
+        }
+        if (sameRoot)
+            ++seen;
+        globalPos = i + 1;
+    }
+    root->popup->addButton(desc.button, desc.owner, localIndex);
+    ToolTreeEntry newEntry;
+    newEntry.button = desc.button;
+    newEntry.owner  = desc.owner;
+    newEntry.id     = desc.id;
+    newEntry.rootId = desc.rootId;
+    newEntry.order  = desc.order;
+    m_toolTreeEntries.insert(globalPos, newEntry);
 
     // 外部提前销毁按钮时同步摘掉树节点，避免残留空行
-    QObject::connect(button, &QObject::destroyed, this, [this, button]() {
+    QWidget* button = desc.button;
+    const QString rootId = desc.rootId;
+    QObject::connect(button, &QObject::destroyed, this, [this, button, rootId]() {
         for (int i = m_toolTreeEntries.size() - 1; i >= 0; --i) {
             if (m_toolTreeEntries.at(i).button == button) {
                 m_toolTreeEntries.removeAt(i);
                 break;
             }
         }
-        m_toolTreePopup->removeButton(button);
+        if (ToolRootEntry* root = findToolRoot(rootId)) {
+            if (root->popup)
+                root->popup->removeButton(button);
+        }
     });
     scheduleTitleGeometry();
 }
 
-void TitleBar::setToolTreeRootName(const QString& name)
+void TitleBar::addToolRoot(const ToolRootDesc& desc)
 {
-    m_rootName = name;
-    syncToolTreeRoot();
+    int rootIndex = -1;
+    for (int i = 0; i < m_toolRoots.size(); ++i) {
+        if (m_toolRoots.at(i).id == desc.id) {
+            rootIndex = i;
+            break;
+        }
+    }
+    if (rootIndex >= 0) {
+        // 更新已有根节点（含默认根节点）：标题/图标直接生效
+        ToolRootEntry& existing = m_toolRoots[rootIndex];
+        existing.title = desc.title;
+        existing.icon  = desc.icon;
+        if (!desc.owner.isEmpty())
+            existing.owner = desc.owner;
+        if (!desc.id.isEmpty() && existing.order != desc.order) {
+            // order 变化时与其它显式根节点重新按 order 稳定排序
+            ToolRootEntry root = m_toolRoots.takeAt(rootIndex);
+            root.order = desc.order;
+            const int pos = toolRootInsertIndex(root.order);
+            QHBoxLayout* rightLayout =
+                    qobject_cast<QHBoxLayout*>(m_rightArea->layout());
+            if (rightLayout) {
+                rightLayout->removeWidget(root.button);
+                // 布局前段为右控件（n 个），尾段为根节点（当前 k-1 个）：
+                // n = layout->count() - m_toolRoots.size()
+                const int insertAt =
+                        rightLayout->count() - m_toolRoots.size() + pos;
+                rightLayout->insertWidget(insertAt, root.button);
+            }
+            m_toolRoots.insert(pos, root);
+            rootIndex = pos;
+        }
+        syncToolRoot(m_toolRoots[rootIndex]);
+        scheduleTitleGeometry();
+        return;
+    }
+    if (desc.id.isEmpty()) {
+        return;   // 默认根节点由标题栏内置创建，只会走上面的更新分支
+    }
+    ToolRootEntry root;
+    root.id     = desc.id;
+    root.owner  = desc.owner;
+    root.title  = desc.title;
+    root.icon   = desc.icon;
+    root.order  = desc.order;
+    root.button = new QToolButton(m_rightArea);
+    root.popup  = new ToolTreePopup(this);
+    root.button->setObjectName(QStringLiteral("QESFramelessToolTreeButton"));
+    root.button->setIconSize(QSize(16, 16));
+    root.button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    root.button->setAutoRaise(true);
+    root.button->setFocusPolicy(Qt::NoFocus);
+    root.button->setFixedHeight(m_height - 4);
+    root.button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    const QString rootId = root.id;
+    connect(root.button, &QToolButton::clicked,
+            this, [this, rootId]() { showToolTreePopup(rootId); });
+
+    const int pos = toolRootInsertIndex(desc.order);
+    QHBoxLayout* rightLayout = qobject_cast<QHBoxLayout*>(m_rightArea->layout());
+    if (rightLayout) {
+        // 布局前段为右控件（n 个），尾段为根节点（当前 m_toolRoots.size() 个）
+        const int insertAt = rightLayout->count() - m_toolRoots.size() + pos;
+        rightLayout->insertWidget(insertAt, root.button);
+    }
+    m_toolRoots.insert(pos, root);
+    syncToolRoot(m_toolRoots[pos]);
+    m_toolRoots[pos].button->show();
     scheduleTitleGeometry();
 }
 
-void TitleBar::syncToolTreeRoot()
+void TitleBar::removeToolRoot(const QString& rootId)
 {
-    m_toolTreeButton->setText(m_rootName);
-    m_toolTreeButton->setToolTip(m_rootName.isEmpty()
-                                 ? QStringLiteral("工具目录") : m_rootName);
+    if (rootId.isEmpty()) {
+        return;   // 默认根节点由标题栏持有，不可移除
+    }
+    int rootIndex = -1;
+    for (int i = 0; i < m_toolRoots.size(); ++i) {
+        if (m_toolRoots.at(i).id == rootId) {
+            rootIndex = i;
+            break;
+        }
+    }
+    if (rootIndex < 0) {
+        return;
+    }
+    // 该根节点目录下的工具条目随根节点一起回收
+    for (int i = m_toolTreeEntries.size() - 1; i >= 0; --i) {
+        if (m_toolTreeEntries.at(i).rootId == rootId) {
+            QWidget* button = m_toolTreeEntries.at(i).button;
+            m_toolTreeEntries.removeAt(i);
+            if (button) {
+                QObject::disconnect(button, &QObject::destroyed, this, nullptr);
+                button->deleteLater();
+            }
+        }
+    }
+    ToolRootEntry root = m_toolRoots.takeAt(rootIndex);
+    if (root.button) {
+        // 先摘出布局再延迟销毁，保证布局条目数与 m_toolRoots 同步
+        if (QHBoxLayout* rightLayout =
+                    qobject_cast<QHBoxLayout*>(m_rightArea->layout())) {
+            rightLayout->removeWidget(root.button);
+        }
+        root.button->hide();
+        root.button->deleteLater();
+    }
+    delete root.popup;
+    root.popup = nullptr;
+    scheduleTitleGeometry();
 }
 
-void TitleBar::showToolTreePopup()
+void TitleBar::syncToolRoot(ToolRootEntry& root)
 {
-    m_toolTreePopup->showAnchored(m_toolTreeButton);
+    if (!root.button)
+        return;
+    // 默认根节点标题留空表示未登录 / 免登录，回退到内置默认标题
+    const QString title = (root.id.isEmpty() && root.title.isEmpty())
+                                  ? kDefaultToolRootTitle : root.title;
+    root.button->setText(title);
+    root.button->setToolTip(title.isEmpty()
+                            ? QStringLiteral("工具目录") : title);
+    if (!root.icon.isNull()) {
+        root.button->setIcon(root.icon);
+        return;
+    }
+    // 未指定自定义图标时沿用主题 QSS 的 qproperty-icon：
+    // 清掉可能存在的代码图标并重新 polish，让当前皮肤重新注入默认图标
+    root.button->setIcon(QIcon());
+    if (QStyle* s = root.button->style()) {
+        s->unpolish(root.button);
+        s->polish(root.button);
+    }
+}
+
+void TitleBar::showToolTreePopup(const QString& rootId)
+{
+    ToolRootEntry* root = findToolRoot(rootId);
+    if (!root || !root->popup || !root->button)
+        return;
+    root->popup->showAnchored(root->button);
 }
 
 QPushButton* TitleBar::addToolButton(const QIcon& icon, const QString& toolTip,
                                      const QString& owner)
 {
-    QPushButton* button = new QPushButton(m_toolArea);
+    // 工具按钮就是右侧区控件：统一走 addRightWidget，归属回收/交互判定同一套
+    QPushButton* button = new QPushButton(m_rightArea);
     button->setObjectName(QStringLiteral("QESFramelessToolButton"));
     button->setFlat(true);
     button->setIcon(icon);
@@ -509,12 +684,7 @@ QPushButton* TitleBar::addToolButton(const QIcon& icon, const QString& toolTip,
     button->setFixedSize(28, 28);
     button->setToolTip(toolTip);
     button->setFocusPolicy(Qt::NoFocus);
-    m_toolArea->layout()->addWidget(button);
-
-    Entry entry;
-    entry.widget = button;
-    entry.owner = owner;
-    m_toolButtons.append(entry);
+    addRightWidget(button, owner);
     return button;
 }
 
@@ -568,8 +738,9 @@ void TitleBar::setTitleBarHeight(int height)
     }
     m_height = height;
     setFixedHeight(m_height);
-    if (m_toolTreeButton) {
-        m_toolTreeButton->setFixedHeight(m_height - 4);
+    for (int i = 0; i < m_toolRoots.size(); ++i) {
+        if (m_toolRoots.at(i).button)
+            m_toolRoots.at(i).button->setFixedHeight(m_height - 4);
     }
     QPushButton* buttons[3] = { m_minButton, m_maxButton, m_closeButton };
     for (int i = 0; i < 3; ++i) {
@@ -633,23 +804,32 @@ void TitleBar::removeByOwner(const QString& owner)
 
     for (int i = m_toolTreeEntries.size() - 1; i >= 0; --i) {
         if (m_toolTreeEntries.at(i).owner == owner) {
-            QToolButton* button = m_toolTreeEntries.at(i).button;
+            QWidget* button = m_toolTreeEntries.at(i).button;
+            const QString rootId = m_toolTreeEntries.at(i).rootId;
             m_toolTreeEntries.removeAt(i);
-            m_toolTreePopup->removeButton(button);
-            button->deleteLater();
+            if (ToolRootEntry* root = findToolRoot(rootId)) {
+                if (root->popup)
+                    root->popup->removeButton(button);
+            }
+            if (button)
+                button->deleteLater();
+        }
+    }
+    // 回收归属该 owner 的显式根节点（含其目录下条目）
+    for (int i = m_toolRoots.size() - 1; i >= 0; --i) {
+        if (!m_toolRoots.at(i).id.isEmpty() && m_toolRoots.at(i).owner == owner) {
+            const QString rootId = m_toolRoots.at(i).id;
+            removeToolRoot(rootId);
         }
     }
     for (int i = m_widgets.size() - 1; i >= 0; --i) {
         if (m_widgets.at(i).owner == owner) {
             QWidget* widget = m_widgets.at(i).widget;
             m_widgets.removeAt(i);
-            widget->deleteLater();
-        }
-    }
-    for (int i = m_toolButtons.size() - 1; i >= 0; --i) {
-        if (m_toolButtons.at(i).owner == owner) {
-            QWidget* widget = m_toolButtons.at(i).widget;
-            m_toolButtons.removeAt(i);
+            if (QHBoxLayout* rightLayout =
+                        qobject_cast<QHBoxLayout*>(m_rightArea->layout())) {
+                rightLayout->removeWidget(widget);
+            }
             widget->deleteLater();
         }
     }
@@ -662,8 +842,18 @@ bool TitleBar::event(QEvent* event)
     case QEvent::LayoutRequest:
     case QEvent::Show:
     case QEvent::FontChange:
+        scheduleTitleGeometry();
+        break;
     case QEvent::StyleChange:
         scheduleTitleGeometry();
+        // 换肤会重新 polish 并按 qproperty-icon 覆盖图标；自定义根节点图标在此后补回
+        QTimer::singleShot(0, this, [this]() {
+            for (int i = 0; i < m_toolRoots.size(); ++i) {
+                const ToolRootEntry& root = m_toolRoots.at(i);
+                if (root.button && !root.icon.isNull())
+                    root.button->setIcon(root.icon);
+            }
+        });
         break;
     default:
         break;
@@ -707,8 +897,10 @@ void TitleBar::applyStandardIcon(SystemButton which)
         }
     }
 
-    // 清掉可能由 setSystemButtonIcon 设置的代码图标，重新 polish 让 QSS 的
-    // qproperty-icon 按当前主题 / 当前窗口状态重新注入
+    // 系统按钮图标完全由两套皮肤的 QSS qproperty-icon 提供
+    // （正常态 / 最大化还原态各有图标），这里只清掉调用方可能通过
+    // setSystemButtonIcon 设置的代码图标，再重新 polish 让 QSS 按当前
+    // 主题与 qesMaximized 状态重新注入对应图标，不在代码里绘制
     button->setIcon(QIcon());
     if (QStyle* s = button->style()) {
         s->unpolish(button);
@@ -724,24 +916,24 @@ bool TitleBar::isInteractive(const QPoint& localPos) const
     }
 
     // 空白容器本身被命中时仍算拖拽区，便于从空白处拖动窗口
-    if (child == m_leftArea || child == m_rightArea || child == m_toolArea
+    if (child == m_leftArea || child == m_rightArea
         || child == m_centerArea) {
         return false;
     }
 
-    if (child == m_menuBar || child == m_toolTreeButton
-        || child == m_minButton || child == m_maxButton || child == m_closeButton) {
+    if (child == m_menuBar || child == m_minButton
+        || child == m_maxButton || child == m_closeButton) {
         return true;
+    }
+
+    for (int i = 0; i < m_toolRoots.size(); ++i) {
+        QToolButton* button = m_toolRoots.at(i).button;
+        if (button && (button == child || button->isAncestorOf(child)))
+            return true;
     }
 
     for (int i = 0; i < m_widgets.size(); ++i) {
         QWidget* widget = m_widgets.at(i).widget;
-        if (widget == child || widget->isAncestorOf(child)) {
-            return true;
-        }
-    }
-    for (int i = 0; i < m_toolButtons.size(); ++i) {
-        QWidget* widget = m_toolButtons.at(i).widget;
         if (widget == child || widget->isAncestorOf(child)) {
             return true;
         }

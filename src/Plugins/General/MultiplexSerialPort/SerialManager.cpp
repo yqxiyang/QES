@@ -1,4 +1,5 @@
 #include "SerialManager.h"
+#include "SerialDataHandlerRegistry.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -10,6 +11,13 @@
 SerialManager::SerialManager(QObject *parent)
     : QObject(parent)
 {
+    // 串口数据到达后分发给插件注册的处理器（无人注册时无副作用）；
+    // AutoConnection 把回调排队回本对象所属线程（通常是 GUI 线程）
+    connect(this, &SerialManager::dataReceived, this,
+            [](int ch, const QByteArray &data) {
+                QES::serial::SerialDataHandlerRegistry::instance()->dispatch(ch, data);
+            });
+
     // 【唯一线程】所有串口共用这一个线程
     m_workerThread = new QThread();
     connect(m_workerThread,&QThread::started,this,&SerialManager::createWorkers,Qt::ConnectionType::DirectConnection);
