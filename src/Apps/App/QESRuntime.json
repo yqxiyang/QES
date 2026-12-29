@@ -1,0 +1,12 @@
+{
+    "ui": true,
+    "database": {
+        "driver": "QSQLITE",
+        "database": "./qes.db",
+        "host":"",
+        "port":"",
+        "username":"",
+        "password":"",
+        "options":""
+    }
+}

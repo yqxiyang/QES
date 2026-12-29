@@ -1,0 +1,7 @@
+{
+    "name" : "SettingsPlugin",
+    "version" : "1.0.0",
+    "description" : "设置插件：标题栏设置按钮 + QTabWidget 设置对话框，插件可注册设置页",
+    "requiresUi" : true,
+    "depends" : [ "UiFramework", "Frameless" ]
+}

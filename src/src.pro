@@ -6,4 +6,5 @@ SUBDIRS += \
     Libs
 
     Apps.depends += Libs
+    Plugins.depends += Libs
 

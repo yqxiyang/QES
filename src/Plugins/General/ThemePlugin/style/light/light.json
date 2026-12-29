@@ -1,0 +1,8 @@
+{
+    "name": "light",
+    "displayName": "晴空白",
+    "description": "浅灰底色明亮主题，适合白天与打印预览",
+    "author": "QES",
+    "version": "1.0",
+    "style": "styleLight.css"
+}

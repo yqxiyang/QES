@@ -2,6 +2,7 @@
 #include <QDebug>
 #include <Plugin.h>
 #include "PluginException.h"
+#include <QJsonArray>
 #define CHECK_PLUGIN_IS_LOAD  if(!d->isLoad) QESPLG_THROW (pluginName(),QStringLiteral("该插件还未被加载"),PluginException::PluginNoLoad);
 namespace QES{
 
@@ -15,6 +16,7 @@ struct  PluginLoaderPrivate
     QMap<QString,IPlugin*> m_plgs;
     QES::fwdetail::ClassRegistry* registry;
     ShaderClassLoader m_classLoder;
+    QStringList depends;
     bool isLoad=false;
 };
 
@@ -40,13 +42,37 @@ PluginLoader::PluginLoader(const QString &plgPath)
     QJsonObject metaJson = loader.metaData();
     d->m_plgMetaData = metaJson["MetaData"].toObject();
     d->m_plgName     = metaJson["className"].toString();
+    QJsonArray  array  = d->m_plgMetaData["depends"].toArray();
+    //    QVariantList vList = array.toVariantList();
+
+    for (int i = 0; i < array.size(); ++i) {
+        d->depends.append(array.at(i).toString());
+    }
+
     d->registry = new QES::fwdetail::ClassRegistry();
     d->m_pluginLoader.setFileName(plgPath);
 }
 
 PluginLoader::~PluginLoader()
 {
+    for (auto v : d->m_plgs) {
+        v->closed();
+        delete v;
+    }
+    if(d->m_defaultPlugin)
+    {
+        d->m_defaultPlugin->closed();
+        delete d->m_defaultPlugin;
+    }
+    if(d->m_pluginLoader.isLoaded())
+    {
+        d->m_pluginLoader.unload();
+        d->m_pluginLoader.deleteLater();
+    }
+
+
     delete d->registry;
+    delete d;
 }
 
 QJsonObject PluginLoader::metaData() const
@@ -57,6 +83,16 @@ QJsonObject PluginLoader::metaData() const
 QString PluginLoader::pluginName() const
 {
     return d->m_plgName;
+}
+
+QString PluginLoader::pluginPath() const
+{
+    return d->m_libPath;
+}
+
+QStringList PluginLoader::pluginDepends()
+{
+    return d->depends;
 }
 
 ShaderClassLoader PluginLoader::classLoader()
@@ -77,8 +113,6 @@ bool PluginLoader::load()
 
 
     // 当前线程绑定当前插件 ClassRegistry
-
-    qDebug()<<Q_FUNC_INFO<<d->m_plgName<<d->registry;
     QES::fwdetail::RegistryScope scope(
         d->registry
         );
@@ -132,7 +166,7 @@ IPlugin *PluginLoader::create(const QString &exampleName)
             d->m_plgs.insert(exampleName,p);
         }
     }
-    if(!p)  PluginException(pluginName(),QStringLiteral("该插件实例化失败"),PluginException::PluginAbiMismatch);
+    if(!p)  QESPLG_THROW(pluginName(),QStringLiteral("该插件实例化失败"),PluginException::PluginAbiMismatch);
     return p;
 }
 
