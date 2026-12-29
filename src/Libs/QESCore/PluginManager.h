@@ -17,6 +17,11 @@ class QESCORE_EXPORT PluginManager
 public:
     static PluginManager *getInstance();
 
+    /// 当前平台的插件文件通配符（Windows: *.dll，Linux: *.so，macOS: *.dylib）
+    static QStringList pluginFileFilters();
+    /// 按当前平台约定把插件基名映射为共享库文件名
+    static QString pluginFileName(const QString& baseName);
+
     QDir pats() const;
     void setPats(const QDir &pats);
     SharedPlgLoader loadPlugin(const QString &path);

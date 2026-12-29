@@ -33,6 +33,28 @@ PluginManager::~PluginManager()
     destroy();
 }
 
+QStringList PluginManager::pluginFileFilters()
+{
+#if defined(Q_OS_WIN)
+    return QStringList(QStringLiteral("*.dll"));
+#elif defined(Q_OS_MAC)
+    return QStringList(QStringLiteral("*.dylib"));
+#else
+    return QStringList(QStringLiteral("*.so"));
+#endif
+}
+
+QString PluginManager::pluginFileName(const QString& baseName)
+{
+#if defined(Q_OS_WIN)
+    return baseName + QStringLiteral(".dll");
+#elif defined(Q_OS_MAC)
+    return QStringLiteral("lib") + baseName + QStringLiteral(".dylib");
+#else
+    return QStringLiteral("lib") + baseName + QStringLiteral(".so");
+#endif
+}
+
 QStringList PluginManager::pluginList() const
 {
     return  m_loaders.keys();
@@ -89,7 +111,7 @@ void PluginManager::loadPlugins()
 {
     scanPluginMetaData();
 
-    QStringList plugins = m_pats.entryList({"*.dll"}, QDir::Files);
+    QStringList plugins = m_pats.entryList(pluginFileFilters(), QDir::Files);
 
     for (const QString &plg : plugins)
     {
@@ -127,7 +149,7 @@ void PluginManager::loadPlugins()
 void PluginManager::scanPluginMetaData()
 {
     m_nameToPath.clear();
-    const QStringList plugins = m_pats.entryList({"*.dll"}, QDir::Files);
+    const QStringList plugins = m_pats.entryList(pluginFileFilters(), QDir::Files);
     for (const QString &plg : plugins)
     {
         const QString fullPath = m_pats.absoluteFilePath(plg);

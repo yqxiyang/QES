@@ -10,7 +10,9 @@
 #include "EventBus.h"
 #include "BusEvent.h"
 #include "RuntimeConfig.h"
-#include "Windows.h"
+#ifdef Q_OS_WIN
+#include <Windows.h>
+#endif
 #include "QssFileMonitor.h"
 #include "Log.h"
 #include "Orm.h"
