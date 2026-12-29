@@ -46,8 +46,8 @@
 *Makefile*
 ui_*
 
-# build directory
-build*/
+# build directory（仅仓库根 shadow build；不要误伤 src/Libs/Storage/builder/）
+/build*/
 
 # libraries
 deploy/

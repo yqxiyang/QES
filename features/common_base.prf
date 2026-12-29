@@ -81,8 +81,12 @@ msvc {
     QMAKE_CXXFLAGS += /utf-8 /MP
 }
 
-# ==================== 应用程序依赖 QESCore ====================
-!equals(TARGET, QESCore): LIBS += -lQESCore
+# ==================== 应用程序 / 插件依赖 QESCore ====================
+# QESCore 自身链接 Storage 与 PermissionCore；若对基础库也追加 -lQESCore，
+# 会与 Libs.pro 的 QESCore.depends 形成环（全新检出先链 Storage 时缺 QESCore.lib，LNK1104）。
+# 因此仅 app 与带 plugin CONFIG 的插件链接 QESCore，基础 lib 不链接。
+equals(TEMPLATE, app): LIBS += -lQESCore
+contains(CONFIG, plugin): LIBS += -lQESCore
 
 
 # ==================== 动态库通用配置（子类覆盖 TEMPLATE 分支） ====================

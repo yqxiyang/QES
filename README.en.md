@@ -40,7 +40,7 @@ a settings center, login/permission management, personal center, a log dock, plu
 | `LogPlugin` | General | Log output, dock panel and `LogCategoryRegistry` | UiFramework |
 | `MultiplexSerialPort` | General | Multi-channel serial ports and `SerialDataHandlerRegistry` | — |
 | `HighPerformanceNetworkPlugin` | General | UDP / TCP / HTTP transport, PB/ON event API, network settings page | SettingsPlugin, UiFramework |
-| `DemoTest` | Business | Business plugin example | UiFramework, HighPerformanceNetworkPlugin |
+| `DemoTest` | Business | Business plugin example | PermissionPlugin |
 
 `General/` holds base building-block plugins, `Business/` holds business plugins, and `TestPlugins/` is local-only (not tracked).
 Dependencies are declared in each plugin's `*.json` and mirrored by `SUBDIRS` / `*.depends` in the `.pro` files.

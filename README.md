@@ -98,7 +98,7 @@
 | `LogPlugin` | General | 日志输出与界面 Dock 展示；`LogCategoryRegistry` 支持插件注册日志分类 | UiFramework | `api/LogCategoryRegistry.h`；`dockArea`、`dockId`、`dockTitle`、`dockOrder` |
 | `MultiplexSerialPort` | General | 多路串口通道管理；`SerialDataHandlerRegistry` 让插件按名称注册数据处理器，桥接转发 `post_dataReceived` | — | `api/SerialDataHandlerRegistry.h`；`LowerPCSerailConfig.json`；`autoStart`、`configPath` |
 | `HighPerformanceNetworkPlugin` | General | UDP / TCP / HTTP 高性能通信，对上提供 `PB` / `ON` 事件接口与网络设置页 | SettingsPlugin, UiFramework | `params` 下按实例名配置 transport；`settingsPageEnabled`、`settingsPageTitle`、`autoRestore` |
-| `DemoTest` | Business | 业务插件示例 | UiFramework, HighPerformanceNetworkPlugin | — |
+| `DemoTest` | Business | 业务插件示例 | PermissionPlugin | — |
 
 > 仓库内 `General` 共 9 个、`Business` 1 个；运行时 `QESRuntime.json` 可通过 `enable: false` 关闭某个插件（默认示例配置关闭了 `LogPlugin`）。
 

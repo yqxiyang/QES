@@ -39,7 +39,9 @@ DISTFILES += QESRuntime.json
 win32 {
     !exists($$G_BIN_ROOT/QESRuntime.json) {
         QES_CFG_DST = $$shell_path($$G_BIN_ROOT/QESRuntime.json)
-        QMAKE_POST_LINK += $$quote(xcopy /Y \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))
+        # 目标为具体文件名，xcopy 在目标不存在时会交互询问「文件名还是目录名」；
+        # 用 $$QMAKE_COPY（win32: copy /y，unix: cp -f）保证无人值守构建不挂起
+        QMAKE_POST_LINK += $$quote($$QMAKE_COPY \"$$shell_path($$PWD/QESRuntime.json)\" \"$${QES_CFG_DST}\" $$escape_expand(\n\t))
     }
 }
 
