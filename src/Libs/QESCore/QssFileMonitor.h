@@ -58,6 +58,7 @@ class QESCORE_EXPORT QssFileMonitor : public QFileSystemWatcher,
                                       public QES::StyleCatalog
 {
     Q_OBJECT
+    QES_CLASS(QssFileMonitor)
 
     ON(qssSwitch, onQssSwitch)
     ON(qssReload, onQssReload)

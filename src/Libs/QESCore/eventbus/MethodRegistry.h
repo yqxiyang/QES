@@ -205,12 +205,25 @@ T* Singleton<T>::getInstance()
 #define QES_METHOD_CONCAT(a, b) QES_METHOD_CONCAT2(a, b)
 
 // =====================================================
+// QES_CLASS —— 声明使用 PB()/ON() 的类的自身类型
+//
+// C++11 标准下，静态初始化期的注册器（静态成员函数）没有 this，
+// 无法自动推导所属类；GCC / Clang 按 ISO C++ 要求取非静态成员函数地址
+// 时必须显式限定为 &ClassName::member（MSVC 放宽为 &member，会在 GCC
+// 上报 "ISO C++ forbids taking the address of a bound member function"）。
+// 在每个含 PB/ON 的类体开头写一次 QES_CLASS(ClassName)，PB/ON 内部
+// 即自动使用 &QesSelfClass::...，三端编译器均合规。
+// =====================================================
+#define QES_CLASS(ClassName) typedef ClassName QesSelfClass;
+
+// =====================================================
 // ON —— 在类体内声明"订阅某个事件"
 //
 // 直接写在头文件的类定义里，不需要再到 .cpp 里补一行：
 //
 //   class MyWidget : public QWidget, public QES::Module {
-//       ON(dataChanged, MyWidget::onDataChanged);
+//       QES_CLASS(MyWidget);
+//       ON(dataChanged, onDataChanged);
 //       void onDataChanged(int count);
 //   };
 //
@@ -223,10 +236,10 @@ T* Singleton<T>::getInstance()
 //      实例化一次，从而"整个进程只注册一次、且先于 main 执行"。
 //
 // 关于位置（参考 Fusion 框架 Q_SUBEVENT 的延迟求值）：
-//   - `&method` 与 `decltype(&method)` 都写在**构造函数体**里。
+//   - `&QesSelfClass::method` 与 `decltype(...)` 都写在**静态成员函数体**里。
 //     函数体属于"完整类上下文"(complete-class context)，可以看到后面才
 //     声明的成员函数，因此 ON 可以写在类体任意位置，包括所有成员函数
-//     声明之前。
+//     声明之前；显式类名限定满足 GCC / Clang 的 ISO C++ 检查。
 //   - 代价：`QesSubscribe_<事件名>::args` 这个编译期参数表不再存在。
 //     需要参数签名时用运行时的 FuncRegistry：
 //     `FuncRegistry::instance()->findByName("dataChanged")` 返回的处理器
@@ -247,16 +260,17 @@ T* Singleton<T>::getInstance()
        完整类上下文，可以看到后面才声明的成员函数 */                       \
     static void QES_METHOD_CONCAT(_qes_on_register_impl_, N)()              \
     {                                                                       \
-        (QES::MethodRegistry().reg(#eventName, &method), true);             \
+        (QES::MethodRegistry().reg(#eventName,                              \
+                                   &QesSelfClass::method), true);           \
         QES::BusEventRegistry::instance()->add(                             \
-            QES::makeBusEvent(&method, #eventName,                          \
+            QES::makeBusEvent(&QesSelfClass::method, #eventName,            \
                               QES::BusEventSubscribe, __FILE__, __LINE__)); \
         /* 阶段 2：ON 里已经带着类名文本，顺带把所属类补进反射表，         \
            实现方不写 REG 也能被 Reflection 查到 */                         \
         QES::fwdetail::Reflection::instance()->add(                         \
             QES::fwdetail::makeTypeInfoFromMethodText<                      \
                 typename QES::FunctionTraits<                               \
-                    decltype(&method)>::ClassType>(                         \
+                    decltype(&QesSelfClass::method)>::ClassType>(           \
                         #method, __FILE__, __LINE__));                      \
     }                                                                       \
     struct  QES_METHOD_CONCAT(_qes_on_register_, N)                         \
@@ -365,19 +379,19 @@ T* Singleton<T>::getInstance()
     QES_PB_REGISTER(eventName, N)
 
 // 静态注册器：有参/无参两种 PB 共用
-// 与 ON 同理：&post_##eventName 必须在外层类成员函数体内取地址，
-// 故注册逻辑放在静态成员函数里，嵌套注册器 ctor 只负责调用
+// 与 ON 同理：成员函数地址在外层类静态成员函数体内显式限定取址
+// （&QesSelfClass::post_##eventName），嵌套注册器 ctor 只负责调用
 #define QES_PB_REGISTER(eventName, N)                                        \
     static void QES_METHOD_CONCAT(_qes_pub_register_impl_, N)()              \
     {                                                                        \
         QES::BusEventRegistry::instance()->add(                              \
-            QES::makeBusEvent(&post_##eventName, #eventName,                 \
+            QES::makeBusEvent(&QesSelfClass::post_##eventName, #eventName,   \
                               QES::BusEventPublish, __FILE__, __LINE__));    \
         /* 阶段 2：PB 同样把所属类补进反射表（展示名退回 typeid 名）*/     \
         QES::fwdetail::Reflection::instance()->add(                          \
             QES::fwdetail::makeTypeInfoForClass<                             \
                 typename QES::FunctionTraits<                                \
-                    decltype(&post_##eventName)>::ClassType>(                \
+                    decltype(&QesSelfClass::post_##eventName)>::ClassType>(  \
                         __FILE__, __LINE__));                                \
     }                                                                        \
     struct QES_METHOD_CONCAT(_qes_pub_register_, N)                          \

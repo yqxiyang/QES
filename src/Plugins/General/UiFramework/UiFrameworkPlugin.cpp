@@ -30,6 +30,7 @@ void onQuit(void* context)
 using namespace QES::ui ;
 class AppListener : public QES::ui::AppWindowListener, public QES::Module
 {
+    QES_CLASS(AppListener)
 
     ON(showMode,showMode)
     // AppWindowListener interface

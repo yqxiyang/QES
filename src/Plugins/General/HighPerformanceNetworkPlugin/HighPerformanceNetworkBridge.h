@@ -27,6 +27,7 @@ class HighPerformanceNetworkPlugin;
 class HighPerformanceNetworkBridge : public QObject, public QES::ServiceModule
 {
     Q_OBJECT
+    QES_CLASS(HighPerformanceNetworkBridge)
 
     // ==================== ON：命令事件（外部 -> 网络） ====================
     ON(netCreate,  onNetCreate)

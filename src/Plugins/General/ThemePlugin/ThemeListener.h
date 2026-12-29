@@ -28,6 +28,7 @@ class ThemeListener : public QObject,
                       public QES::Module
 {
     Q_OBJECT
+    QES_CLASS(ThemeListener)
 
     ON(qssChanged, onQssChanged)
     ON(qssError,   onQssError)

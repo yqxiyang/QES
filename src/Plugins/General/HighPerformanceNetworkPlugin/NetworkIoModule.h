@@ -20,6 +20,7 @@
  */
 class NetworkIoModule : public QES::ServiceModule
 {
+    QES_CLASS(NetworkIoModule)
     // 数据面订阅：与桥接类共用同一事件名与参数签名
     ON(netSend, onNetSend)
 
