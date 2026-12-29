@@ -1,8 +1,9 @@
 TEMPLATE = subdirs
 
 
-SUBDIRS += App
-#    Launcher
+SUBDIRS += \
+    App \
+    Launcher
 
 
 
