@@ -26,7 +26,7 @@ protected:
     void init() Q_DECL_OVERRIDE;
     MultiplexSerialPortBridge* mp_bridge;
 private:
-    QString    m_configPath = QStringLiteral("./LowerPCSerailConfig.json");
+    QString    m_configPath = QStringLiteral("LowerPCSerailConfig.json");
     bool       m_autoStart = true;
 };
 

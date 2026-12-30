@@ -126,7 +126,7 @@
 
 内置两套：**暗夜蓝 `black`**、**晴空白 `light`**。皮肤包通过 `style/style.qrc` 编进 `ThemePlugin`，启动时由 `ThemeListener` 释放到 `RuntimeConfig::runtimeRoot()/style`，因此 Launcher 指定任意 workspace 首屏也有皮肤。每套皮肤提供 14 个 PNG 图标（共 28 个）：系统按钮（最小化 / 最大化 / 还原 / 关闭）、工具目录根节点头像、个人中心 / 权限管理 / 设置 / 换肤按钮，以及 checkbox / radio / 下拉箭头，全部由 QSS 的 `qproperty-icon` 注入，代码不绘制图标。
 
-> **注意**：QSS 由 `qApp->setStyleSheet(QString)` 从字符串加载，Qt 把 `url()` 相对**进程工作目录**（即 `<bin>/`）解析，而不是相对样式文件所在目录。因此样式里统一写 `url(./style/<皮肤id>/image/xxx.png)`；写成 `url(../image/xxx.png)` 会解析到不存在的目录并被静默忽略。
+> **注意**：QSS 由 `qApp->setStyleSheet(QString)` 从字符串加载，Qt 把 `url()` 相对**进程工作目录**解析，而不是相对样式文件所在目录。`QES::Application` 启动时已调用 `QDir::setCurrent(RuntimeConfig::runtimeRoot())` 把工作目录统一切到 `<bin>/`（可执行文件与库仍留在 `bin/<os>/<mode>/`），因此样式里统一写 `url(./style/<皮肤id>/image/xxx.png)`；写成 `url(../image/xxx.png)` 会解析到不存在的目录并被静默忽略。自定义宿主需自行切换到 `<bin>`，或改用绝对 `url()`。
 
 ---
 
@@ -544,6 +544,8 @@ QES/
 
 其中 `<os>` 为 `win` 或 `linux`，`<mode>` 为 `debug` 或 `release`（由 `global.pri` 与两个 prf 决定）。
 
+**运行工作目录**：qmake 只控制构建输出目录，不设置进程运行期 cwd。`QES::Application::initApplication()` 会把 cwd 统一切到 `RuntimeConfig::runtimeRoot()`（即 `<bin>`），因此无论从 Qt Creator、终端还是 Launcher 启动，QSS `url(./style/...)`、`bin/QESRuntime.json`、串口默认配置等共享资源都相对同一目录解析；可执行文件、动态库与插件仍位于 `bin/<os>/<mode>/`。
+
 ---
 
 ## 构建说明与本地路径配置
@@ -611,7 +613,7 @@ Linux 下排查插件加载失败的常用手段：`ldd bin/linux/debug/plugins/
 - `Launcher` 是纯 Win32 C 程序，仅在 Windows 构建和运行；Linux / macOS 直接启动 `App`；
 - `bin/` 被 `.gitignore` 忽略：`QESRuntime.json` 与 `bin/style/` 都是运行产物，不入库；皮肤源文件在 `src/Plugins/General/ThemePlugin/style/`；
 - `App/main.cpp` 不直接创建 `MainWindow`：主窗口由 `UiFramework` 插件的 `AppWindow` 构建，`Frameless` 提供无边框外壳，因此必须加载界面插件才能看到窗口；
-- QSS 的 `url()` 相对**进程工作目录**解析，不是相对样式文件；样式里必须写 `./style/<皮肤id>/image/...`，写 `../image/...` 会静默失效（详见「皮肤包与 QSS 资源」）；
+- QSS 的 `url()` 相对**进程工作目录**解析，不是相对样式文件。`QES::Application` 已把 cwd 切到 `<bin>`，样式里写 `./style/<皮肤id>/image/...`；写 `../image/...` 会静默失效，自定义宿主若未切 cwd 需自行处理（详见「皮肤包与 QSS 资源」）；
 - `.gitignore` 仅忽略 `src/Plugins/TestPlugins/`，新增正式插件放 `General` 或 `Business` 并同步 `.pro` 的 `SUBDIRS` 与 `depends`；
 - 既有 `HighPerformanceNetworkPlugin` 的跨线程 socket 断言与退出阶段 timer 警告，以及 `QESCore` 定向发布/反射的后续演进，仍在持续处理中。
 
