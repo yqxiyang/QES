@@ -89,7 +89,7 @@ void configureGlobalDatabase()
 
 
 std::thread::id m_mainThreadId;
-Application::Application(int argc, char **argv):QApplication(argc,argv)
+Application::Application(int &argc, char **argv):QApplication(argc,argv)
     , m_busMager(nullptr)
     , m_plgMager(nullptr)
     , m_styleMonitor(nullptr)
@@ -120,7 +120,7 @@ int Application::exec()
 }
 
 
-void Application::initApplication(int argc, char **argv)
+void Application::initApplication(int &argc, char **argv)
 {
     Q_UNUSED(argc)
     Q_UNUSED(argv)

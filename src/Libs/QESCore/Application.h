@@ -11,12 +11,12 @@ class QESCORE_EXPORT Application : public QApplication
 {
 public:
 
-    Application(int argc, char **argv);
+    Application(int &argc, char **argv);
     ~Application();
     int exec();
 
 private:
-    void initApplication(int argc, char **argv);
+    void initApplication(int &argc, char **argv);
     void loadPlugins();
 
 private:
