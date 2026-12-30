@@ -31,8 +31,8 @@ SOURCES += \
 HEADERS += \
     SettingsListener.h \
     SettingsPlugin.h \
-    api\\Settings_global.h \
-    api\\SettingsPage.h\
+    api/Settings_global.h \
+    api/SettingsPage.h\
     PluginParamsPage.h
 
 # 对外公开头：其它插件据此注册/修改自己的设置页

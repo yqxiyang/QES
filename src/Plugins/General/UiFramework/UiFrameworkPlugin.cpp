@@ -15,6 +15,7 @@
 #include <QDebug>
 #include <QESCore/Application.h>
 #include <QESCore/GuiModule.h>
+
 namespace {
 
 

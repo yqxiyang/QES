@@ -19,6 +19,7 @@
 #include "SqlConfig.h"
 #include <QJsonObject>
 #include <PermissionManager.h>
+#include <QTimer>
 using namespace QES ;
 
 namespace {
@@ -115,7 +116,10 @@ int Application::exec()
         m_styleMonitor->applyStyleFromConfig();
         QES_LOGD(m_styleMonitor->availableStyles().join(',').toStdString().c_str());
     }
-    m_plgMager->createAllPlugins();
+    QTimer::singleShot(0,this,[this]{
+        m_plgMager->createAllPlugins();
+    });
+
     return QApplication::exec();
 }
 

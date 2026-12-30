@@ -28,14 +28,14 @@ SOURCES += \
 HEADERS += \
     FramelessManager.h \
     FramelessPlugin.h \
-    api\\Frameless_global.h \
-    api\\TitleBar.h \
-    api\\TitleBarProvider.h \
-    api\\FramelessWindowOptions.h \
-    api\\FramelessWidget.h \
-    api\\FramelessDialog.h \
-    api\\FramelessMessageBox.h \
-    api\\FramelessWindow.h \
+    api/Frameless_global.h \
+    api/TitleBar.h \
+    api/TitleBarProvider.h \
+    api/FramelessWindowOptions.h \
+    api/FramelessWidget.h \
+    api/FramelessDialog.h \
+    api/FramelessMessageBox.h \
+    api/FramelessWindow.h \
     FramelessWindowHelper.h
 
 # 对外公开头：其他插件据此向标题栏挂控件 / 创建无边框窗口与消息框

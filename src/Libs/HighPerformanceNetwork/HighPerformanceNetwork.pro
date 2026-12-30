@@ -38,11 +38,11 @@ HEADERS += \
 
 # 对外公开头（拷贝到 include/Libs/HighPerformanceNetwork）
 INC_HEADERS = \
-    api\\HighPerformanceNetwork_global.h \
-    api\\INetworkTransport.h \
-    api\\TransportRegistry.h \
-    api\\NetworkManager.h \
-    api\\INetworkConfigWidget.h
+    api/HighPerformanceNetwork_global.h \
+    api/INetworkTransport.h \
+    api/TransportRegistry.h \
+    api/NetworkManager.h \
+    api/INetworkConfigWidget.h
 
 
 unix {

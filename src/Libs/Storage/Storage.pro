@@ -14,7 +14,7 @@ QT += core sql
 
 TEMPLATE = lib
 TARGET = Storage
-CONFIG += c++11 comm_build
+
 DEFINES += STORAGE_LIBRARY QT_DEPRECATED_WARNINGS
 
 # 公开头之间一律用无目录前缀的 #include "Xxx.h" 互相引用：

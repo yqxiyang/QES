@@ -1,7 +1,22 @@
 TEMPLATE = subdirs
 
-system('echo include($$PWD/../../global.pri)  > $$PWD/.qmake.conf')
-system('echo CONFIG += plugin_build  >> $$PWD/.qmake.conf')
+
+# 生成 .qmake.conf
+CONF_FILE = $$PWD/.qmake.conf
+
+# 保留字面量 $$，让生成的配置文件自行解析 PWD
+DOLLAR = $
+
+# 配置文件内容，每个元素对应一行
+CONF_CONTENT += "include($${DOLLAR}$${DOLLAR}PWD/../../global.pri)"
+CONF_CONTENT += "CONFIG += plugin_build"
+
+# 写入文件，覆盖原有内容
+!write_file($$CONF_FILE, CONF_CONTENT) {
+    error("Failed to write $$CONF_FILE")
+}
+
+message("Write success: $$CONF_FILE")
 
 
 SUBDIRS += \
