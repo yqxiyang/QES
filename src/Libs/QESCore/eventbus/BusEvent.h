@@ -114,8 +114,9 @@ private:
 /**
  * @brief 由成员函数指针类型生成登记信息
  *
- * 必须在"完整类上下文"（例如宏生成的注册器构造函数体）里调用，
- * 此时 &method 才能引用后面才声明的成员函数。
+ * 必须在"完整类上下文"（例如宏生成的静态成员函数体）里调用，
+ * 且成员函数地址须显式限定为 &ClassName::method（由 QES_CLASS 提供
+ * QesSelfClass），以兼容 GCC / Clang 的 ISO C++ 检查。
  *
  * @param method    成员函数指针（仅用于类型推导，不会被调用）
  * @param eventName 事件名

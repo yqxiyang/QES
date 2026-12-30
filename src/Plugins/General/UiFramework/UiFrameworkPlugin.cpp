@@ -15,6 +15,7 @@
 #include <QDebug>
 #include <QESCore/Application.h>
 #include <QESCore/GuiModule.h>
+
 namespace {
 
 
@@ -30,6 +31,7 @@ void onQuit(void* context)
 using namespace QES::ui ;
 class AppListener : public QES::ui::AppWindowListener, public QES::Module
 {
+    QES_CLASS(AppListener)
 
     ON(showMode,showMode)
     // AppWindowListener interface

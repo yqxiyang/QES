@@ -17,8 +17,9 @@ public:
     ~MainWindow();
 
 
+    QES_CLASS(MainWindow)
     void setText(QString txt);
-    ON(setText,MainWindow::setText)
+    ON(setText,setText)
 private:
     Ui::MainWindow *ui;
 

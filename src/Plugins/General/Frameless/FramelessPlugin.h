@@ -9,6 +9,7 @@
  */
 class FramelessUiListener : public QES::ui::AppWindowListener ,public QES::Module
 {
+    QES_CLASS(FramelessUiListener)
     PB(showMode ,void *)
 public:
     ~FramelessUiListener() override;

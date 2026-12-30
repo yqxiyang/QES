@@ -10,6 +10,7 @@ class DemoTest : public QES::ui::UiExtension
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.qt-project.Qt.QGenericPluginFactoryInterface" FILE "DemoTest.json")
+    QES_CLASS(DemoTest)
     PB(netCreate,  QString, QString)
     PB(netStart,  QString, HPN::TransportConfig)
 

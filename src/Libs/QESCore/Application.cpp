@@ -10,13 +10,16 @@
 #include "EventBus.h"
 #include "BusEvent.h"
 #include "RuntimeConfig.h"
-#include "Windows.h"
+#ifdef Q_OS_WIN
+#include <Windows.h>
+#endif
 #include "QssFileMonitor.h"
 #include "Log.h"
 #include "Orm.h"
 #include "SqlConfig.h"
 #include <QJsonObject>
 #include <PermissionManager.h>
+#include <QTimer>
 using namespace QES ;
 
 namespace {
@@ -87,7 +90,7 @@ void configureGlobalDatabase()
 
 
 std::thread::id m_mainThreadId;
-Application::Application(int argc, char **argv):QApplication(argc,argv)
+Application::Application(int &argc, char **argv):QApplication(argc,argv)
     , m_busMager(nullptr)
     , m_plgMager(nullptr)
     , m_styleMonitor(nullptr)
@@ -113,12 +116,15 @@ int Application::exec()
         m_styleMonitor->applyStyleFromConfig();
         QES_LOGD(m_styleMonitor->availableStyles().join(',').toStdString().c_str());
     }
-    m_plgMager->createAllPlugins();
+    QTimer::singleShot(0,this,[this]{
+        m_plgMager->createAllPlugins();
+    });
+
     return QApplication::exec();
 }
 
 
-void Application::initApplication(int argc, char **argv)
+void Application::initApplication(int &argc, char **argv)
 {
     Q_UNUSED(argc)
     Q_UNUSED(argv)

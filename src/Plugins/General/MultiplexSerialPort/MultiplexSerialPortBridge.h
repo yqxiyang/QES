@@ -8,6 +8,7 @@
 class MultiplexSerialPortBridge : public QObject ,public QES::Module
 {
     Q_OBJECT
+    QES_CLASS(MultiplexSerialPortBridge)
 
     ON(sendData ,sendData)
 

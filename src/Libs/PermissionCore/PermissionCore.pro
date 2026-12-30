@@ -26,7 +26,6 @@ greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
 TEMPLATE = lib
 TARGET = PermissionCore
-CONFIG += c++11 comm_build
 DEFINES += PERMISSIONCORE_LIBRARY QT_DEPRECATED_WARNINGS
 
 # 公开头自身用无目录前缀互相 include（api/ 平铺）
@@ -51,11 +50,11 @@ HEADERS += \
 
 # 对外公开头（common_base.prf 平铺拷贝到 include/Libs/PermissionCore）
 INC_HEADERS = \
-    api\\PermissionCore_global.h \
-    api\\PermissionTypes.h \
-    api\\PermissionRegistry.h \
-    api\\PermissionManager.h \
-    api\\PermissionGuard.h
+    api/PermissionCore_global.h \
+    api/PermissionTypes.h \
+    api/PermissionRegistry.h \
+    api/PermissionManager.h \
+    api/PermissionGuard.h
 
 unix {
     target.path = /usr/lib

@@ -16,6 +16,120 @@
 
 namespace Storage {
 
+
+
+
+namespace detail {
+
+template<typename EntityType>
+struct InsertFiller {
+    InsertBuilder& builder;
+    const EntityType& entity;
+    template<typename T>
+    void operator()(const char* name, T EntityType::* ptr, int flags) const {
+        if ((flags & ColumnFlag::PrimaryKey) && (flags & ColumnFlag::AutoIncrement))
+            return;
+        builder.value(name, entity.*ptr);
+    }
+};
+
+template<typename EntityType>
+struct UpdateFiller {
+    UpdateBuilder& builder;
+    const EntityType& entity;
+    template<typename T>
+    void operator()(const char* name, T EntityType::* ptr, int flags) const {
+        if (flags & ColumnFlag::PrimaryKey) return;
+        builder.set(name, entity.*ptr);
+    }
+};
+
+template<typename EntityType>
+struct AutoPkSetter {
+    EntityType& entity;
+    qint64 newId;
+    template<typename T>
+    void operator()(const char*, T EntityType::* ptr, int flags) const {
+        if ((flags & ColumnFlag::PrimaryKey) && (flags & ColumnFlag::AutoIncrement))
+            // visit 会对每个字段实例化本模板，static_cast<T>(qint64) 在 T=QString 时无法编译
+            entity.*ptr = QVariant(newId).value<T>();
+    }
+};
+
+template<typename EntityType>
+struct PkExtractor {
+    const EntityType& entity;
+    QString name;
+    QVariant value;
+    bool found;
+
+    explicit PkExtractor(const EntityType& e)
+        : entity(e), name(), value(), found(false)
+    {
+    }
+
+    template<typename T>
+    void operator()(const char* colName, T EntityType::* ptr, int flags) {
+        if ((flags & ColumnFlag::PrimaryKey) && !found) {
+            name = QString::fromUtf8(colName);
+            value = QVariant::fromValue(entity.*ptr);
+            found = true;
+        }
+    }
+};
+
+template<typename EntityType>
+struct PkIsSet {
+    const EntityType& entity;
+    bool result;
+
+    explicit PkIsSet(const EntityType& e)
+        : entity(e), result(false)
+    {
+    }
+
+    template<typename T>
+    void operator()(const char*, T EntityType::* ptr, int flags) {
+        if (flags & ColumnFlag::PrimaryKey)
+            result = (entity.*ptr != T());
+    }
+};
+
+// MSVC 不允许「本地类的成员模板」(C2892)，故把 Finder 提到命名空间作用域
+template<typename EntityType>
+struct PkNameFinder {
+    const char* name;
+
+    PkNameFinder() : name(nullptr) {}
+
+    template<typename T>
+    void operator()(const char* colName, T EntityType::*, int flags) {
+        if ((flags & ColumnFlag::PrimaryKey) && !name)
+            name = colName;
+    }
+};
+
+template<typename EntityType>
+inline const char* findPkName() {
+    PkNameFinder<EntityType> finder;
+    TableTraits<EntityType>::visit(finder);
+    return finder.name;
+}
+
+template<typename EntityType>
+struct FromRowFiller {
+    SharedQueryResult result;
+    EntityType& entity;
+    template<typename T>
+    void operator()(const char* name, T EntityType::* ptr, int) const {
+        entity.*ptr = result->value(QString::fromUtf8(name)).value<T>();
+    }
+};
+
+} // namespace detail
+
+
+
 template<typename EntityType>
 class Repository {
 public:
@@ -142,98 +256,6 @@ private:
     }
 };
 
-namespace detail {
-
-template<typename EntityType>
-struct InsertFiller {
-    InsertBuilder& builder;
-    const EntityType& entity;
-    template<typename T>
-    void operator()(const char* name, T EntityType::* ptr, int flags) const {
-        if ((flags & ColumnFlag::PrimaryKey) && (flags & ColumnFlag::AutoIncrement))
-            return;
-        builder.value(name, entity.*ptr);
-    }
-};
-
-template<typename EntityType>
-struct UpdateFiller {
-    UpdateBuilder& builder;
-    const EntityType& entity;
-    template<typename T>
-    void operator()(const char* name, T EntityType::* ptr, int flags) const {
-        if (flags & ColumnFlag::PrimaryKey) return;
-        builder.set(name, entity.*ptr);
-    }
-};
-
-template<typename EntityType>
-struct AutoPkSetter {
-    EntityType& entity;
-    qint64 newId;
-    template<typename T>
-    void operator()(const char*, T EntityType::* ptr, int flags) const {
-        if ((flags & ColumnFlag::PrimaryKey) && (flags & ColumnFlag::AutoIncrement))
-            // visit 会对每个字段实例化本模板，static_cast<T>(qint64) 在 T=QString 时无法编译
-            entity.*ptr = QVariant(newId).value<T>();
-    }
-};
-
-template<typename EntityType>
-struct PkExtractor {
-    const EntityType& entity;
-    QString name;
-    QVariant value;
-    bool found = false;
-    template<typename T>
-    void operator()(const char* colName, T EntityType::* ptr, int flags) {
-        if ((flags & ColumnFlag::PrimaryKey) && !found) {
-            name = QString::fromUtf8(colName);
-            value = QVariant::fromValue(entity.*ptr);
-            found = true;
-        }
-    }
-};
-
-template<typename EntityType>
-struct PkIsSet {
-    const EntityType& entity;
-    bool result = false;
-    template<typename T>
-    void operator()(const char*, T EntityType::* ptr, int flags) {
-        if (flags & ColumnFlag::PrimaryKey)
-            result = (entity.*ptr != T());
-    }
-};
-
-// MSVC 不允许「本地类的成员模板」(C2892)，故把 Finder 提到命名空间作用域
-template<typename EntityType>
-struct PkNameFinder {
-    const char* name = nullptr;
-    template<typename T>
-    void operator()(const char* colName, T EntityType::*, int flags) {
-        if ((flags & ColumnFlag::PrimaryKey) && !name) name = colName;
-    }
-};
-
-template<typename EntityType>
-inline const char* findPkName() {
-    PkNameFinder<EntityType> finder;
-    TableTraits<EntityType>::visit(finder);
-    return finder.name;
-}
-
-template<typename EntityType>
-struct FromRowFiller {
-    SharedQueryResult result;
-    EntityType& entity;
-    template<typename T>
-    void operator()(const char* name, T EntityType::* ptr, int) const {
-        entity.*ptr = result->value(QString::fromUtf8(name)).value<T>();
-    }
-};
-
-} // namespace detail
 } // namespace Storage
 
 #endif // QES_STORAGE_ORM_REPOSITORY_H

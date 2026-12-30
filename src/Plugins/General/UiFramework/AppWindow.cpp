@@ -237,15 +237,15 @@ void AppWindow::showMode(const QString& mode )
     {
 
         if (mode == QStringLiteral("normal")) {
-            QesApp->showNormal();
+            this->showNormal();
         } else if (mode == QStringLiteral("fullscreen")) {
-            QesApp->showFullScreen();
+            this->showFullScreen();
         } else if (mode == QStringLiteral("maximized")) {
-            QesApp->showMaximized();
-        } else if (QesApp->windowManager()->hasCustomChrome()) {
-            QesApp->showFullScreen();
+            this->showMaximized();
+        } else if (this->windowManager()->hasCustomChrome()) {
+            this->showFullScreen();
         } else {
-            QesApp->showMaximized();
+            this->showMaximized();
         }
     }
 }

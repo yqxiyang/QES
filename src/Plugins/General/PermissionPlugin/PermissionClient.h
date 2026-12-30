@@ -38,6 +38,7 @@ class PermissionClient : public QObject,
                          public QES::ui::AppWindowListener
 {
     Q_OBJECT
+    QES_CLASS(PermissionClient)
 
     PB(showMode, void*)
 

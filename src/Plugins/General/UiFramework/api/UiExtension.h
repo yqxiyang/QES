@@ -30,6 +30,7 @@ class AppWindowListener;
 class UIFRAME_EXPORT UiExtension : public QES::Plugin,public QES::Module
 {
     Q_OBJECT
+    QES_CLASS(UiExtension)
 
     ON(PluginsLoaded,plugindLoaded)
 
