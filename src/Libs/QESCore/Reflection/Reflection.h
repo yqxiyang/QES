@@ -39,6 +39,14 @@ public:
     /// 按人类可读名查询（如 "Widget"）
     bool findByName(const std::string& displayName, TypeInfo* out) const;
 
+    /**
+     * @brief 按源码类名或 typeid 键查询：先匹配 displayName，再匹配 key
+     *
+     * QES_CLASS(ClassName) 登记的展示名即 #ClassName，因此优先按类名命中；
+     * 未写 QES_CLASS 的类型仍可通过 typeid 键查询。
+     */
+    bool findClass(const std::string& nameOrKey, TypeInfo* out) const;
+
     /// 全部登记（按登记顺序）
     std::vector<TypeInfo> all() const;
 

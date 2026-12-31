@@ -140,6 +140,18 @@ void Application::initApplication(int &argc, char **argv)
     QDir pDir(pluginPath);
     qDebug()<<pDir<<pluginPath;
 
+    // 统一运行期工作目录为 <bin>（例如 bin/win/debug → bin）：
+    // QSS 里的 url(./style/<皮肤id>/image/...) 相对进程工作目录解析，
+    // 切到 <bin> 后，无论从 Qt Creator / 终端 / Launcher 启动都能命中同一套资源。
+    // 插件目录（argv[0] 绝对目录）与 QESRuntime.json（runtimeRoot）均为绝对路径，
+    // 不受 cwd 切换影响；可执行文件与库仍留在 bin/<os>/<mode>。
+    const QString runtimeRoot = RuntimeConfig::runtimeRoot();
+    if (!runtimeRoot.isEmpty() && QDir::setCurrent(runtimeRoot)) {
+        QES_LOGD("运行工作目录: %s", qPrintable(QDir::currentPath()));
+    } else {
+        QES_LOGW("无法切换运行工作目录到: %s", qPrintable(runtimeRoot));
+    }
+
     // 运行时配置：bin/QESRuntime.json（与操作系统无关的配置都放在 bin 下）
     const QString configPath = RuntimeConfig::configFilePath();
     RuntimeConfig::getInstance()->load(configPath);

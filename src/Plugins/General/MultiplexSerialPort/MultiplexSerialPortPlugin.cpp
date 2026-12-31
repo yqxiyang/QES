@@ -3,7 +3,9 @@
 #include "MultiplexSerialPortBridge.h"
 #include "SerialConfig.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,8 +19,12 @@ MultiplexSerialPortPlugin::MultiplexSerialPortPlugin()
 
 void MultiplexSerialPortPlugin::init()
 {
-    // configPath 参数：旧外部配置文件位置，缺失时从资源释放一份
-    const QString path = configPath();
+    // configPath 参数：相对路径统一基于 RuntimeConfig::runtimeRoot()（<bin>）解析，
+    // 与运行工作目录一致；缺失时从资源释放一份到该路径
+    const QString rawPath = configPath();
+    const QString path = QFileInfo(rawPath).isAbsolute()
+                       ? rawPath
+                       : QDir(QES::RuntimeConfig::runtimeRoot()).filePath(rawPath);
     if (!QFile::exists(path)) {
         QFile file(QStringLiteral(":/LowerPCSerailConfig.json"));
         const bool ok = file.copy(path);

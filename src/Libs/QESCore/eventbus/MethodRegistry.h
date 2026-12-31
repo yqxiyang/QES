@@ -204,17 +204,35 @@ T* Singleton<T>::getInstance()
 #define QES_METHOD_CONCAT2(a, b) a##b
 #define QES_METHOD_CONCAT(a, b) QES_METHOD_CONCAT2(a, b)
 
+// 未写 QES_CLASS(ClassName) 的类在使用 ON / PB 时会解析到这个全局兜底类型，
+// 由 ON/PB 内的 static_assert 给出明确诊断，而不是 "QesSelfClass 未声明"。
+struct QesSelfClass
+{
+    static constexpr bool qesClassDeclared = false;
+};
+
 // =====================================================
-// QES_CLASS —— 声明使用 PB()/ON() 的类的自身类型
+// QES_CLASS —— 声明类的自身类型与反射类名（跨平台统一入口，使用 ON/PB 必须写）
 //
-// C++11 标准下，静态初始化期的注册器（静态成员函数）没有 this，
-// 无法自动推导所属类；GCC / Clang 按 ISO C++ 要求取非静态成员函数地址
-// 时必须显式限定为 &ClassName::member（MSVC 放宽为 &member，会在 GCC
-// 上报 "ISO C++ forbids taking the address of a bound member function"）。
-// 在每个含 PB/ON 的类体开头写一次 QES_CLASS(ClassName)，PB/ON 内部
-// 即自动使用 &QesSelfClass::...，三端编译器均合规。
+// 1. GCC / Clang 按 ISO C++ 要求取非静态成员函数地址时必须显式限定为
+//    &ClassName::member（MSVC 放宽为 &member，会在 GCC 上报
+//    "ISO C++ forbids taking the address of a bound member function"）。
+//    在每个含 PB/ON 的类体开头写一次 QES_CLASS(ClassName)，ON/PB 内部
+//    即自动使用 &QesSelfClass::...，三端编译器均合规。
+// 2. qesClassDeclared = true 供 ON/PB 的 static_assert 校验：漏写 QES_CLASS
+//    会在编译期直接报错；qesClassName() 返回未经 name mangling 的源码类名。
+// 3. ON / PB 的静态注册器用 qesClassName() 把类型登记进 Reflection，
+//    使 findByName("ClassName") / findClass(...) 可直接按源码类名命中；
+//    不依赖 C++17 inline 变量，MSVC2017 / GCC / Clang 全兼容。
+//
+// 约束：必须写在类体开头（#ClassName 即展示名），每个类只写一次。
 // =====================================================
-#define QES_CLASS(ClassName) typedef ClassName QesSelfClass;
+#define QES_CLASS(ClassName)                                        \
+    static_assert(std::is_class<ClassName>::value,                  \
+                  "QES_CLASS(ClassName) requires a class type");    \
+    typedef ClassName QesSelfClass;                                 \
+    static constexpr bool qesClassDeclared = true;                  \
+    static const char* qesClassName() { return #ClassName; }
 
 // =====================================================
 // ON —— 在类体内声明"订阅某个事件"
@@ -260,18 +278,18 @@ T* Singleton<T>::getInstance()
        完整类上下文，可以看到后面才声明的成员函数 */                       \
     static void QES_METHOD_CONCAT(_qes_on_register_impl_, N)()              \
     {                                                                       \
+        static_assert(QesSelfClass::qesClassDeclared,                       \
+                      "QES_CLASS(ClassName) is required before ON/PB");     \
         (QES::MethodRegistry().reg(#eventName,                              \
                                    &QesSelfClass::method), true);           \
         QES::BusEventRegistry::instance()->add(                             \
             QES::makeBusEvent(&QesSelfClass::method, #eventName,            \
                               QES::BusEventSubscribe, __FILE__, __LINE__)); \
-        /* 阶段 2：ON 里已经带着类名文本，顺带把所属类补进反射表，         \
-           实现方不写 REG 也能被 Reflection 查到 */                         \
+        /* 反射：以 QES_CLASS 声明的源码类名登记所属类，                   \
+           不写 REG 也能被 Reflection::findClass("ClassName") 查到 */        \
         QES::fwdetail::Reflection::instance()->add(                         \
-            QES::fwdetail::makeTypeInfoFromMethodText<                      \
-                typename QES::FunctionTraits<                               \
-                    decltype(&QesSelfClass::method)>::ClassType>(           \
-                        #method, __FILE__, __LINE__));                      \
+            QES::fwdetail::makeTypeInfo<QesSelfClass>(                      \
+                QesSelfClass::qesClassName(), __FILE__, __LINE__));         \
     }                                                                       \
     struct  QES_METHOD_CONCAT(_qes_on_register_, N)                         \
     {                                                                       \
@@ -384,15 +402,15 @@ T* Singleton<T>::getInstance()
 #define QES_PB_REGISTER(eventName, N)                                        \
     static void QES_METHOD_CONCAT(_qes_pub_register_impl_, N)()              \
     {                                                                        \
+        static_assert(QesSelfClass::qesClassDeclared,                        \
+                      "QES_CLASS(ClassName) is required before ON/PB");      \
         QES::BusEventRegistry::instance()->add(                              \
             QES::makeBusEvent(&QesSelfClass::post_##eventName, #eventName,   \
                               QES::BusEventPublish, __FILE__, __LINE__));    \
-        /* 阶段 2：PB 同样把所属类补进反射表（展示名退回 typeid 名）*/     \
+        /* 反射：以 QES_CLASS 声明的源码类名登记所属类 */                   \
         QES::fwdetail::Reflection::instance()->add(                          \
-            QES::fwdetail::makeTypeInfoForClass<                             \
-                typename QES::FunctionTraits<                                \
-                    decltype(&QesSelfClass::post_##eventName)>::ClassType>(  \
-                        __FILE__, __LINE__));                                \
+            QES::fwdetail::makeTypeInfo<QesSelfClass>(                       \
+                QesSelfClass::qesClassName(), __FILE__, __LINE__));          \
     }                                                                        \
     struct QES_METHOD_CONCAT(_qes_pub_register_, N)                          \
     {                                                                        \

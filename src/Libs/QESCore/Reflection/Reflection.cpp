@@ -80,6 +80,11 @@ bool Reflection::findByName(const std::string& displayName, TypeInfo* out) const
     return false;
 }
 
+bool Reflection::findClass(const std::string& nameOrKey, TypeInfo* out) const
+{
+    return findByName(nameOrKey, out) || find(nameOrKey, out);
+}
+
 std::vector<TypeInfo> Reflection::all() const
 {
     std::lock_guard<std::mutex> lock(m_mtx);
